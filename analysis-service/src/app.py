@@ -534,7 +534,7 @@ def process_image_endpoint():
         )
         return jsonify({
             'success': False,
-            'error': 'No se ha detectado la región de interés, por favor prueba de nuevo',
+            'error': 'No se ha detectado la región de interés. Inténtalo de nuevo.',
             'dataset_outputs': {
                 'execution_scope': ['phase_1', 'phase_2', 'phase_3', 'phase_4'],
                 'images_metadata': failed_metadata,

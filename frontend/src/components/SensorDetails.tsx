@@ -10,7 +10,7 @@ export default function SensorDetails({ sensor }: SensorDetailsProps) {
         return (
             <div className="bg-white rounded-lg shadow-md overflow-hidden">
                 <div className="bg-ami-azul text-white px-4 py-3">
-                    <h5 className="text-lg font-semibold m-0">Datos del Sensor Seleccionado</h5>
+                    <h5 className="text-lg font-semibold m-0">Datos del sensor seleccionado</h5>
                 </div>
                 <div className="p-4 min-h-[300px] flex items-center justify-center">
                     <p className="text-gray-500 text-center">
@@ -31,7 +31,7 @@ export default function SensorDetails({ sensor }: SensorDetailsProps) {
     return (
         <div className="bg-white rounded-lg shadow-md overflow-hidden">
             <div className="bg-ami-azul text-white px-4 py-3">
-                <h5 className="text-lg font-semibold m-0">Datos del Sensor Seleccionado</h5>
+                <h5 className="text-lg font-semibold m-0">Datos del sensor seleccionado</h5>
             </div>
             <div className="p-4">
                 <p>
@@ -59,11 +59,11 @@ export default function SensorDetails({ sensor }: SensorDetailsProps) {
                 </p>
                 {(sensor.type !== 'official' || isOfficialAverage) && (
                     <p>
-                        <strong>Fecha Inicio:</strong> {formatDate(sensor.fechaInicio)}
+                        <strong>Fecha de inicio:</strong> {formatDate(sensor.fechaInicio)}
                     </p>
                 )}
                 <p>
-                    <strong>Fecha Recogida:</strong>{' '}
+                    <strong>Fecha de recogida:</strong>{' '}
                     {sensor.type === 'official' && !isOfficialAverage
                         ? formatDateTime(sensor.fechaRecogida)
                         : formatDate(sensor.fechaRecogida)}

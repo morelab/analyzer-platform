@@ -31,11 +31,11 @@ function buildPollutionLabel(concentration) {
     const value = numberOrNull(concentration);
     if (value === null || value < 0) return 'Sin datos';
     if (value <= 10) return 'Nivel de contaminación Muy bueno, menos de 10 μg/m³';
-    if (value < 20) return 'Nivel de contaminación Bueno, entre 10 to 19 μg/m³';
-    if (value < 50) return 'Nivel de contaminación Moderado, entre 20 to 49 ug/m^3';
-    if (value < 100) return 'Nivel de contaminación Malo, entre 50 to 99 μg/m³';
-    if (value < 150) return 'Nivel de contaminación Muy Malo, entre 100 to 150 μg/m³';
-    return 'Nivel de contaminación Extremo, mas de 150 μg/m³';
+    if (value < 20) return 'Nivel de contaminación Bueno, entre 10 y 19 μg/m³';
+    if (value < 50) return 'Nivel de contaminación Moderado, entre 20 y 49 μg/m³';
+    if (value < 100) return 'Nivel de contaminación Malo, entre 50 y 99 μg/m³';
+    if (value < 150) return 'Nivel de contaminación Muy malo, entre 100 y 150 μg/m³';
+    return 'Nivel de contaminación Extremo, más de 150 μg/m³';
 }
 
 /**

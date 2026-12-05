@@ -8,7 +8,7 @@ const MAP_PATH = '/map_contributions';
 
 export default function Header({ activeView, onNavigate }: HeaderProps) {
     return (
-        <header className="bg-white shadow-sm px-4 py-2 sticky top-0 z-50">
+        <header className="bg-white border-b-2 border-ami-azul-claro shadow-sm px-4 py-2 sticky top-0 z-50">
             <div className="max-w-7xl mx-auto flex items-center justify-between">
                 <a
                     href={ANALYSIS_PATH}
@@ -30,7 +30,7 @@ export default function Header({ activeView, onNavigate }: HeaderProps) {
                         }}
                         className={`px-3 py-2 rounded text-sm font-medium ${activeView === 'analysis'
                             ? 'bg-ami-azul text-white'
-                            : 'text-ami-azul hover:bg-gray-100'
+                            : 'text-ami-azul hover:bg-ami-azul-claro/40'
                             }`}
                     >
                         Herramienta
@@ -43,7 +43,7 @@ export default function Header({ activeView, onNavigate }: HeaderProps) {
                         }}
                         className={`px-3 py-2 rounded text-sm font-medium ${activeView === 'map'
                             ? 'bg-ami-azul text-white'
-                            : 'text-ami-azul hover:bg-gray-100'
+                            : 'text-ami-azul hover:bg-ami-azul-claro/40'
                             }`}
                     >
                         Mapa

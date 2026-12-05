@@ -139,8 +139,8 @@ export default function MapContainer({
                 const pm25Label = isOfficialAverage ? 'Media PM2.5' : 'PM2.5';
                 const pm10Label = isOfficialAverage ? 'Media PM10' : 'PM10';
                 const dateRangeHtml = isOfficialAverage
-                    ? `<strong>Fecha Inicio:</strong> ${sensor.fechaInicio}<br>` +
-                    `<strong>Fecha Recogida:</strong> ${sensor.fechaRecogida}<br>`
+                    ? `<strong>Fecha de inicio:</strong> ${sensor.fechaInicio}<br>` +
+                    `<strong>Fecha de recogida:</strong> ${sensor.fechaRecogida}<br>`
                     : '';
 
                 marker.bindPopup(
@@ -178,7 +178,7 @@ export default function MapContainer({
         if (radiusCircle) {
             circleRef.current = L.circle(radiusCircle.center, {
                 radius: radiusCircle.radiusKm * 1000,
-                color: 'blue',
+                color: 'var(--ami-turquesa)',
                 fillOpacity: 0.1,
                 interactive: false,
             }).addTo(mapRef.current);

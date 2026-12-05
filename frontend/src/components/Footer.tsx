@@ -28,7 +28,7 @@ export default function Footer({ onNavigate }: FooterProps) {
                             }}
                             className="text-gray-500 hover:text-ami-azul"
                         >
-                            Herramienta Análisis de contaminación
+                            Herramienta de análisis de la contaminación
                         </a>
                     </li>
                     <li>

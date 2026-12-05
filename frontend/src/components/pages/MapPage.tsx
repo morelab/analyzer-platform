@@ -40,6 +40,13 @@ const TAXONOMY_CATEGORY_DESCRIPTIONS: Record<string, string> = {
         'Indica una mezcla poco definida de rasgos morfológicos. Se usa cuando no hay una afinidad clara con una sola categoría interpretativa.',
 };
 
+const LEGACY_TAXONOMY_LABELS = new Map([
+    ['Relacionada con combustion', 'Relacionada con combustión'],
+    ['Particulado mecanico no ligado a combustion', 'Particulado mecánico no ligado a combustión'],
+    ['Origen biologico', 'Origen biológico'],
+    ['Materiales sinteticos fibrosos', 'Materiales sintéticos fibrosos'],
+]);
+
 const applyFilters = (
     sensors: Sensor[],
     searchState: SearchState,
@@ -256,8 +263,12 @@ export default function MapPage({ isActive }: MapPageProps) {
         }
     };
 
-    const selectedTaxonomyRanking = selectedSensor?.taxonomyModel?.ranked_categories ?? [];
-    const selectedTaxonomyTopCategory = selectedSensor?.taxonomyModel?.top_category_label ?? '';
+    const selectedTaxonomyRanking = (selectedSensor?.taxonomyModel?.ranked_categories ?? []).map((item) => ({
+        ...item,
+        label: LEGACY_TAXONOMY_LABELS.get(item.label) ?? item.label,
+    }));
+    const savedTopCategory = selectedSensor?.taxonomyModel?.top_category_label ?? '';
+    const selectedTaxonomyTopCategory = LEGACY_TAXONOMY_LABELS.get(savedTopCategory) ?? savedTopCategory;
 
     return (
         <div className="container mx-auto px-4 mt-4">
@@ -267,7 +278,7 @@ export default function MapPage({ isActive }: MapPageProps) {
                 <div className="md:col-span-8">
                     <div className="bg-white rounded-lg shadow-md overflow-hidden mb-4">
                         <div className="bg-ami-azul text-white px-4 py-3">
-                            <h5 className="text-lg font-semibold m-0">Mapa de Sensores</h5>
+                            <h5 className="text-lg font-semibold m-0">Mapa de sensores</h5>
                         </div>
                         <div className="p-4">
                             <FilterControls
@@ -296,8 +307,8 @@ export default function MapPage({ isActive }: MapPageProps) {
                     <SensorDetails sensor={selectedSensor} />
                     {selectedSensor?.type === 'diy' && (
                         <div className="bg-white rounded-lg shadow-md overflow-visible mt-4">
-                            <div className="bg-ami-azul-claro text-white px-4 py-3">
-                                <h5 className="text-lg font-semibold m-0">Imagen del Sensor</h5>
+                            <div className="bg-ami-azul-claro text-ami-azul px-4 py-3">
+                                <h5 className="text-lg font-semibold m-0">Imagen del sensor</h5>
                             </div>
                             <div className="p-4">
                                 {isLoadingSelectedSensor ? (
@@ -314,21 +325,21 @@ export default function MapPage({ isActive }: MapPageProps) {
                                             />
                                         </div>
 
-                                        <div className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                                            <h6 className="text-sm font-semibold text-amber-950">
+                                        <div className="min-w-0 flex-1 rounded-lg border border-ami-azul-claro bg-ami-azul-claro/20 p-3">
+                                            <h6 className="text-sm font-semibold text-ami-azul">
                                                 Posibles fuentes contaminantes
                                             </h6>
                                             {selectedTaxonomyRanking.length > 0 ? (
                                                 <>
                                                     {selectedTaxonomyTopCategory && (
-                                                        <p className="mt-1 text-xs leading-5 text-amber-900">
+                                                        <p className="mt-1 text-xs leading-5 text-ami-azul">
                                                             Categoría más compatible:{' '}
                                                             <strong>{selectedTaxonomyTopCategory}</strong>.
                                                         </p>
                                                     )}
                                                     <div className="mt-3 space-y-3">
                                                         {selectedTaxonomyRanking.map((item) => (
-                                                            <div key={item.category} className="rounded-lg border border-amber-100 bg-white p-3">
+                                                            <div key={item.category} className="rounded-lg border border-ami-azul-claro/60 bg-white p-3">
                                                                 <div className="flex items-center justify-between gap-3">
                                                                     <div className="relative group max-w-[80%]">
                                                                         <div className="flex items-center gap-2">
@@ -337,7 +348,7 @@ export default function MapPage({ isActive }: MapPageProps) {
                                                                             </p>
                                                                             {TAXONOMY_CATEGORY_DESCRIPTIONS[item.category] && (
                                                                                 <span
-                                                                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-900 cursor-help"
+                                                                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-ami-oro bg-ami-oro/20 text-[11px] font-semibold text-ami-azul cursor-help"
                                                                                     aria-label={`Información sobre ${item.label}`}
                                                                                     title={TAXONOMY_CATEGORY_DESCRIPTIONS[item.category]}
                                                                                 >
@@ -346,18 +357,18 @@ export default function MapPage({ isActive }: MapPageProps) {
                                                                             )}
                                                                         </div>
                                                                         {TAXONOMY_CATEGORY_DESCRIPTIONS[item.category] && (
-                                                                            <div className="pointer-events-none absolute left-0 top-full z-30 mt-2 hidden w-72 rounded-lg border border-amber-200 bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg group-hover:block">
+                                                                            <div className="pointer-events-none absolute left-0 top-full z-30 mt-2 hidden w-72 rounded-lg border border-ami-azul-claro bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg group-hover:block">
                                                                                 {TAXONOMY_CATEGORY_DESCRIPTIONS[item.category]}
                                                                             </div>
                                                                         )}
                                                                     </div>
-                                                                    <p className="text-sm font-semibold text-amber-900">
+                                                                    <p className="text-sm font-semibold text-ami-azul">
                                                                         {item.percentage.toFixed(1)}%
                                                                     </p>
                                                                 </div>
-                                                                <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100">
+                                                                <div className="mt-2 h-2 overflow-hidden rounded-full bg-ami-azul-claro/50">
                                                                     <div
-                                                                        className="h-full rounded-full bg-amber-500"
+                                                                        className="h-full rounded-full bg-ami-turquesa"
                                                                         style={{ width: `${Math.max(2, Math.min(100, item.percentage))}%` }}
                                                                     />
                                                                 </div>
@@ -366,7 +377,7 @@ export default function MapPage({ isActive }: MapPageProps) {
                                                     </div>
                                                 </>
                                             ) : (
-                                                <p className="mt-1 text-xs leading-5 text-amber-900">
+                                                <p className="mt-1 text-xs leading-5 text-ami-azul">
                                                     No hay posibles fuentes contaminantes disponibles para este sensor.
                                                 </p>
                                             )}

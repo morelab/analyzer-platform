@@ -5,15 +5,26 @@
 @tailwind utilities;
 
 :root {
-  --ami-azul: #0a2f4d;
-  --ami-azul-claro: #0f4d80;
-  --ami-oro: #ff9a00;
-  --ami-gris: #f5f7f9;
+  --ami-turquesa: theme('colors.ami-turquesa');
 }
 
 body {
-  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-  background: var(--ami-gris);
+  background: theme('colors.ami-gris');
+  color: theme('colors.ami-azul');
   margin: 0;
   padding: 0;
+}
+
+h1,
+h2 {
+  font-family: theme('fontFamily.heading');
+}
+
+.leaflet-container {
+  font-family: theme('fontFamily.sans');
+}
+
+:focus-visible {
+  outline: 2px solid var(--ami-turquesa);
+  outline-offset: 2px;
 }

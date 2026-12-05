@@ -165,7 +165,7 @@ export default function FilterControls({
                 <div className="flex flex-wrap gap-3 mb-3">
                     <div>
                         <label htmlFor="fechaInicio" className="block text-sm mb-1">
-                            Fecha inicio:
+                            Fecha de inicio:
                         </label>
                         <input
                             type="date"
@@ -177,7 +177,7 @@ export default function FilterControls({
                     </div>
                     <div>
                         <label htmlFor="fechaFin" className="block text-sm mb-1">
-                            Fecha fin:
+                            Fecha de fin:
                         </label>
                         <input
                             type="date"
@@ -196,7 +196,7 @@ export default function FilterControls({
                             type="checkbox"
                             checked={showDIY}
                             onChange={(e) => onTypeChange('diy', e.target.checked)}
-                            className="w-4 h-4 text-ami-azul rounded focus:ring-ami-azul"
+                            className="w-4 h-4 accent-ami-azul"
                         />
                         <span>Sensores DIY</span>
                     </label>
@@ -205,22 +205,22 @@ export default function FilterControls({
                             type="checkbox"
                             checked={showOfficial}
                             onChange={(e) => onTypeChange('official', e.target.checked)}
-                            className="w-4 h-4 text-ami-azul rounded focus:ring-ami-azul"
+                            className="w-4 h-4 accent-ami-azul"
                         />
-                        <span>Estaciones Oficiales</span>
+                        <span>Estaciones oficiales</span>
                     </label>
                 </div>
 
             {/* Action buttons */}
                 <p className="text-gray-600 text-sm mb-1">
-                    Despues de filtrar, puedes descargar los sensores y/o las imagenes de los
+                    Después de filtrar, puedes descargar los sensores y/o las imágenes de los
                     sensores:
                 </p>
                 <div className="flex flex-wrap gap-2 mb-3">
                     <button
                         type="submit"
                         disabled={isLoading || isPreparingDownload || isDownloadingZip}
-                        className="px-4 py-2 bg-ami-azul-claro text-white rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
+                        className="px-4 py-2 bg-ami-azul text-white rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
                     >
                         Filtrar
                     </button>
@@ -228,7 +228,7 @@ export default function FilterControls({
                         type="button"
                         onClick={handleReset}
                         disabled={isLoading || isPreparingDownload || isDownloadingZip}
-                        className="px-4 py-2 bg-gray-400 text-white rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
+                        className="px-4 py-2 border border-ami-azul-claro text-ami-azul rounded hover:bg-ami-azul-claro/30 disabled:opacity-50 flex items-center gap-2"
                     >
                         Reset
                     </button>
@@ -236,7 +236,7 @@ export default function FilterControls({
                         type="button"
                         onClick={handleDownloadCSV}
                         disabled={!hasResults || isLoading || isPreparingDownload || isDownloadingZip}
-                        className="px-4 py-2 bg-ami-oro text-white rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
+                        className="px-4 py-2 bg-ami-azul-claro text-ami-azul rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
                     >
                         Descargar CSV
                     </button>
@@ -244,7 +244,7 @@ export default function FilterControls({
                         type="button"
                         onClick={handleDownloadZip}
                         disabled={!hasResults || isLoading || isPreparingDownload || isDownloadingZip}
-                        className="px-4 py-2 bg-yellow-500 text-gray-900 rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
+                        className="px-4 py-2 bg-ami-azul-claro text-ami-azul rounded hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
                     >
                         {isPreparingDownload
                             ? 'Calculando tamaño...'
@@ -258,9 +258,9 @@ export default function FilterControls({
             {downloadConfirmData && (
                 <div className="fixed inset-0 z-[2000] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
                     <div className="w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
-                        <div className="bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-300 px-5 py-4">
-                            <h3 className="text-lg font-bold text-slate-900">Confirmar descarga</h3>
-                            <p className="text-sm text-slate-800">Revisa el volumen antes de continuar.</p>
+                        <div className="border-t-4 border-ami-oro bg-ami-azul-claro/30 px-5 py-4 text-ami-azul">
+                            <h3 className="font-heading text-lg font-bold">Confirmar descarga</h3>
+                            <p className="text-sm">Revisa el volumen antes de continuar.</p>
                         </div>
                         <div className="bg-white px-5 py-4 space-y-3 text-slate-700">
                             <p>
@@ -274,7 +274,7 @@ export default function FilterControls({
                                 .
                             </p>
                             {downloadConfirmData.estimate.requestedIds > downloadConfirmData.estimate.foundImages && (
-                                <p className="text-sm text-amber-700">
+                                <p className="border-l-2 border-ami-oro pl-2 text-sm text-ami-azul">
                                     Aviso: {downloadConfirmData.estimate.requestedIds - downloadConfirmData.estimate.foundImages} sensores no tienen imagen disponible.
                                 </p>
                             )}

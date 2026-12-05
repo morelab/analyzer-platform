@@ -128,10 +128,10 @@ CATEGORY_WEIGHTS: dict[str, dict[str, float]] = {
 }
 
 CATEGORY_LABELS: dict[str, str] = {
-    "combustion_related": "Relacionada con combustion",
-    "mechanical_non_combustion_particulate": "Particulado mecanico no ligado a combustion",
-    "biological": "Origen biologico",
-    "fibrous_synthetic_materials": "Materiales sinteticos fibrosos",
+    "combustion_related": "Relacionada con combustión",
+    "mechanical_non_combustion_particulate": "Particulado mecánico no ligado a combustión",
+    "biological": "Origen biológico",
+    "fibrous_synthetic_materials": "Materiales sintéticos fibrosos",
     "industrial": "Origen industrial",
     "mixed_unknown": "Mixto o desconocido",
 }

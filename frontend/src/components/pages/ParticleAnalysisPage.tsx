@@ -15,6 +15,7 @@ interface ParticleAnalysisPageProps {
 }
 
 type Step = 1 | 2 | 3 | 4 | 5;
+const STEPS = [1, 2, 3, 4, 5] as const;
 const STEP_TITLES: Record<Step, string> = {
     1: 'Fechas',
     2: 'Ubicación',
@@ -67,12 +68,14 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const [stepFiveView, setStepFiveView] = useState<'results' | 'sources'>('results');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
+    const [hasConfirmedDates, setHasConfirmedDates] = useState(false);
     const [locationName, setLocationName] = useState('');
     const [selectedLocationName, setSelectedLocationName] = useState('');
     const [markerLocation, setMarkerLocation] = useState<{ lat: number; lon: number } | null>(null);
     const [isResolvingLocation, setIsResolvingLocation] = useState(false);
     const [latitude, setLatitude] = useState<number | null>(null);
     const [longitude, setLongitude] = useState<number | null>(null);
+    const [confirmedLocation, setConfirmedLocation] = useState<{ lat: number; lon: number } | null>(null);
     const [imageBase64, setImageBase64] = useState('');
     const [imagePreview, setImagePreview] = useState('');
     const [imageName, setImageName] = useState('');
@@ -87,13 +90,36 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const [showInvalidSensorModal, setShowInvalidSensorModal] = useState(false);
     const experiment = { startDate, endDate, latitude, longitude, imageBase64, photoContext, processed, sensorEnvironment };
     const [savedExperiment, setSavedExperiment] = useState<typeof experiment | null>(null);
-    const isSaved = !isTestSensor && savedExperiment !== null &&
-        savedExperiment.sensorEnvironment === sensorEnvironment &&
-        savedExperiment.startDate === startDate && savedExperiment.endDate === endDate &&
-        savedExperiment.latitude === latitude && savedExperiment.longitude === longitude &&
-        savedExperiment.imageBase64 === imageBase64 && savedExperiment.photoContext === photoContext &&
-        savedExperiment.processed === processed;
+    const [testedExperiment, setTestedExperiment] = useState<typeof experiment | null>(null);
+    const completedExperiment = isTestSensor ? testedExperiment : savedExperiment;
+    const hasCompletedExperiment = completedExperiment !== null &&
+        completedExperiment.sensorEnvironment === sensorEnvironment &&
+        completedExperiment.startDate === startDate && completedExperiment.endDate === endDate &&
+        completedExperiment.latitude === latitude && completedExperiment.longitude === longitude &&
+        completedExperiment.imageBase64 === imageBase64 && completedExperiment.photoContext === photoContext &&
+        completedExperiment.processed === processed;
+    const isSaved = !isTestSensor && hasCompletedExperiment;
     const isBusy = isProcessing || isSubmitting || isValidatingImage || isSearchingLocation;
+    const canOpenLocation = hasConfirmedDates && sensorEnvironment !== null &&
+        startDate !== '' && endDate !== '' && startDate <= endDate;
+    const canOpenImage = canOpenLocation && confirmedLocation !== null &&
+        confirmedLocation.lat === latitude && confirmedLocation.lon === longitude;
+    const canOpenArea = canOpenImage && processed !== null && photoContext.length > 0;
+    const canOpenStep: Record<Step, boolean> = {
+        1: true,
+        2: canOpenLocation,
+        3: canOpenImage,
+        4: canOpenArea,
+        5: canOpenArea && hasCompletedExperiment,
+    };
+
+    const goToStep = (nextStep: Step) => {
+        if (isBusy || !canOpenStep[nextStep]) return;
+        setErrorMessage('');
+        setSuccessMessage('');
+        setStepFiveView('results');
+        setStep(nextStep);
+    };
 
     const handleBack = () => {
         setErrorMessage('');
@@ -108,6 +134,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const mapContainerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<L.Map | null>(null);
     const markerRef = useRef<L.Marker | null>(null);
+    const examplePhotoDialogRef = useRef<HTMLDialogElement | null>(null);
 
     useEffect(() => {
         if (!markerLocation) return;
@@ -196,6 +223,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
             setErrorMessage('La fecha de inicio debe ser anterior a la fecha de retirada');
             return;
         }
+        setHasConfirmedDates(true);
         setStep(2);
     };
 
@@ -215,7 +243,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
             setMarkerLocation(null);
             setIsResolvingLocation(false);
         } catch {
-            setErrorMessage('Localización no encontrada, por favor prueba de nuevo');
+            setErrorMessage('No se encontró la ubicación. Inténtalo de nuevo.');
         } finally {
             setIsSearchingLocation(false);
         }
@@ -227,6 +255,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
             setErrorMessage('Confirma una localización válida');
             return;
         }
+        setConfirmedLocation({ lat: latitude, lon: longitude });
         setStep(3);
     };
 
@@ -234,7 +263,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         const file = event.target.files?.[0];
         if (!file) return;
         if (file.size > 10 * 1024 * 1024) {
-            setErrorMessage('La imagen es demasiado pesada, por favor usa una menor a 10 MB.');
+            setErrorMessage('La imagen es demasiado pesada. Usa una imagen de hasta 10 MB.');
             event.target.value = '';
             return;
         }
@@ -326,6 +355,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         if (isTestSensor) {
             setErrorMessage('');
             setSuccessMessage('');
+            setTestedExperiment(experiment);
             setStepFiveView('results');
             setStep(5);
             return;
@@ -442,8 +472,8 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
 
             <div className="max-w-4xl mx-auto bg-white rounded-xl shadow-sm p-6">
                 <div className="mb-4 space-y-2 text-center">
-                    <h1 className="text-2xl font-bold text-ami-azul">
-                        Herramienta Digital De Contaminación - Análisis De La Calidad Del Aire
+                    <h1 className="text-2xl font-extrabold text-ami-azul">
+                        Herramienta digital de contaminación – Análisis de la calidad del aire
                     </h1>
                     <p className="text-sm text-gray-700">
                         Bienvenido a la web de análisis de datos del proyecto AmIAire
@@ -453,7 +483,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                     </p>
                     <div className="inline-block text-left text-sm text-gray-700">
                         <p>1) Introducir las fechas del experimento</p>
-                        <p>2) Seleccionar la ubicación exacta dónde estaba colocado el sensor</p>
+                        <p>2) Seleccionar la ubicación exacta del sensor</p>
                         <p>3) Subir la foto de tu sensor de vaselina</p>
                         <p>4) Validar si detectamos bien la zona del sensor a analizar</p>
                         <p>
@@ -463,38 +493,41 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                     </div>
                 </div>
 
-                <div className="mb-6 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <div className="mb-6 rounded-xl border border-ami-azul-claro bg-ami-azul-claro/20 p-4">
                     <div className="mb-3 flex items-center justify-between">
                         <p className="text-sm font-medium text-gray-700">
                             Progreso del registro: paso {step} de 5
                         </p>
                         <p className="text-sm font-semibold text-ami-azul">{STEP_TITLES[step]}</p>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                    <div className="h-2 overflow-hidden rounded-full bg-ami-azul-claro/50">
                         <div
-                            className="h-full rounded-full bg-ami-azul transition-all"
+                            className="h-full rounded-full bg-ami-turquesa transition-all"
                             style={{ width: `${(step / 5) * 100}%` }}
                         />
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-700 sm:grid-cols-5">
-                        {(Object.entries(STEP_TITLES) as Array<[string, string]>).map(([stepNumber, label]) => {
-                            const numericStep = Number(stepNumber);
-                            const isCurrent = numericStep === step;
-                            const isCompleted = numericStep < step;
-                            return (
-                                <p
-                                    key={stepNumber}
-                                    className={`${isCurrent ? 'font-semibold text-ami-azul' : ''} ${isCompleted ? 'text-emerald-700' : ''}`}
-                                >
-                                    {numericStep}. {label}
-                                </p>
-                            );
-                        })}
-                    </div>
+                    <nav aria-label="Pasos del registro" className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+                        {STEPS.map((stage) => (
+                            <button
+                                key={stage}
+                                type="button"
+                                aria-current={stage === step ? 'step' : undefined}
+                                disabled={isBusy || !canOpenStep[stage]}
+                                onClick={() => goToStep(stage)}
+                                className={`rounded border px-2 py-2 text-left disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    stage === step
+                                        ? 'border-ami-azul bg-ami-azul text-white'
+                                        : 'border-transparent text-ami-azul enabled:border-ami-azul-claro enabled:bg-white enabled:hover:bg-ami-azul-claro/40'
+                                }`}
+                            >
+                                {stage}. {STEP_TITLES[stage]}
+                            </button>
+                        ))}
+                    </nav>
                 </div>
 
                 {isTestSensor && (
-                    <div className="mb-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <div className="mb-4 rounded border border-ami-oro bg-ami-oro/10 px-3 py-2 text-sm text-ami-azul">
                         Sensor de prueba: podrás ver el análisis completo sin guardar los datos ni la imagen.
                     </div>
                 )}
@@ -654,23 +687,61 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                     >
                         <h2 className="font-semibold text-lg">Paso 3. Carga la imagen del sensor</h2>
                         <p className="text-sm text-gray-700">
-                            El análisis calcula automáticamente PM10 y PM2.5.
+                            El análisis estima las concentraciones de PM10 y PM2.5 a partir de la imagen del sensor.
                         </p>
-                        <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+                        <details className="rounded-lg border border-ami-azul-claro bg-ami-azul-claro/20 text-sm text-ami-azul">
+                            <summary className="cursor-pointer rounded-lg px-3 py-2 font-semibold marker:text-ami-turquesa">
+                                Más información
+                            </summary>
+                            <div className="space-y-2 px-3 pb-3">
+                                <p>PM significa material particulado. Es una mezcla de partículas sólidas y gotitas suspendidas en el aire.</p>
+                                <ul className="list-disc space-y-1 pl-5">
+                                    <li><strong>PM10</strong> incluye partículas de hasta 10 micrómetros (µm) de diámetro.</li>
+                                    <li><strong>PM2.5</strong> incluye las partículas más finas, de hasta 2,5 µm de diámetro, que también forman parte de PM10.</li>
+                                </ul>
+                                <p>Los resultados se expresan en microgramos por metro cúbico de aire (µg/m³).</p>
+                            </div>
+                        </details>
+                        <div className="rounded-lg border border-ami-azul-claro bg-ami-azul-claro/20 p-3 text-sm text-ami-azul">
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                 <div className="min-w-0 flex-1">
                                     <p className="font-medium">Cómo debe verse la foto del sensor</p>
                                     <p>Sube una imagen donde se vea el sensor completo, con buena iluminación, pocos reflejos y el módulo del sensor bien definido.</p>
-                                    <p className="mt-2 text-xs text-blue-800">Ejemplo orientativo: el sensor entra completo en el encuadre y el módulo se distingue bien.</p>
+                                    <p className="mt-2 text-xs">Ejemplo orientativo: el sensor entra completo en el encuadre y el módulo se distingue bien.</p>
                                     <p className="mt-1">Formatos aceptados: JPG, JPEG, PNG y WEBP.</p>
                                 </div>
-                                <div className="shrink-0 self-start rounded-lg border border-blue-200 bg-white/80 p-2">
+                                <button
+                                    type="button"
+                                    aria-label="Ampliar foto de ejemplo del sensor"
+                                    aria-haspopup="dialog"
+                                    onClick={() => examplePhotoDialogRef.current?.showModal()}
+                                    className="group shrink-0 cursor-zoom-in self-start rounded-lg border border-ami-azul-claro bg-white/80 p-2"
+                                >
+                                    <img
+                                        src="/sensor-ejemplo.png"
+                                        alt=""
+                                        className="h-28 w-28 rounded border border-gray-300 bg-white object-contain motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
+                                    />
+                                </button>
+                                <dialog
+                                    ref={examplePhotoDialogRef}
+                                    aria-label="Foto de ejemplo del sensor"
+                                    className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-hidden bg-ami-azul p-2 sm:p-4"
+                                >
+                                    <button
+                                        type="button"
+                                        aria-label="Cerrar foto ampliada"
+                                        onClick={() => examplePhotoDialogRef.current?.close()}
+                                        className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white text-2xl leading-none text-ami-azul shadow-md hover:bg-ami-azul-claro"
+                                    >
+                                        <span aria-hidden="true">×</span>
+                                    </button>
                                     <img
                                         src="/sensor-ejemplo.png"
                                         alt="Ejemplo de foto válida del sensor"
-                                        className="h-28 w-28 rounded border border-gray-300 bg-white object-contain"
+                                        className="h-full w-full object-contain"
                                     />
-                                </div>
+                                </dialog>
                             </div>
                         </div>
                         <input type="file" accept="image/*" onChange={handleImageChange} disabled={isProcessing || isValidatingImage} />
@@ -692,9 +763,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                         Contexto de la fotografía <span className="text-red-600">*</span>
                                     </label>
                                     <p className="mt-1 text-sm leading-6 text-gray-700">
-                                        ¿Quieres añadir algo de contexto sobre la foto? Por ejemplo: si hubo mucho sol,
-                                        si el sensor estaba mojado o manchado, o si la cantidad de partículas te pareció
-                                        mayor o menor de lo esperado.
+                                        Añade contexto sobre la foto. Puedes indicar si hubo mucho sol, si el sensor
+                                        estaba mojado o manchado, o si la cantidad de partículas te pareció mayor o
+                                        menor de lo esperado.
                                     </p>
                                     <textarea
                                         id="photo-context"
@@ -765,7 +836,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             <button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="px-4 py-2 rounded bg-green-600 text-white disabled:opacity-50"
+                                className="px-4 py-2 rounded bg-ami-azul text-white disabled:opacity-50"
                             >
                                 {isSubmitting ? 'Guardando...' : isTestSensor ? 'Sí, ver resultados de prueba' : isSaved ? 'Volver a resultados' : 'Sí, guardar resultado'}
                             </button>
@@ -843,7 +914,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             <table className="w-full text-sm border border-gray-200">
                                 <thead className="bg-gray-100">
                                     <tr>
-                                        <th className="text-left p-2 border-b">Nivel de Contaminación</th>
+                                        <th className="text-left p-2 border-b">Nivel de contaminación</th>
                                         <th className="text-left p-2 border-b">Concentración μg/m³</th>
                                     </tr>
                                 </thead>
@@ -903,26 +974,26 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                     <div className="space-y-4">
                         <h2 className="font-semibold text-lg">Posibles fuentes contaminantes</h2>
 
-                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <div className="rounded-xl border border-ami-azul-claro bg-ami-azul-claro/20 p-4">
                             <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                                 <div>
-                                    <h3 className="text-lg font-semibold text-amber-950">
+                                    <h3 className="text-lg font-semibold text-ami-azul">
                                         Compatibilidad estimada por categorías
                                     </h3>
-                                    <p className="mt-1 text-sm leading-6 text-amber-900">
+                                    <p className="mt-1 text-sm leading-6 text-ami-azul">
                                         La categoría con mayor compatibilidad en esta imagen es{' '}
                                         <strong>{taxonomyTopCategory}</strong>.
                                     </p>
                                 </div>
                             </div>
 
-                            <p className="mt-3 text-sm leading-6 text-amber-900">
+                            <p className="mt-3 text-sm leading-6 text-ami-azul">
                                 {taxonomyNote}
                             </p>
 
                             <div className="mt-4 space-y-3">
                                 {taxonomyRanking.map((item) => (
-                                    <div key={item.category} className="rounded-lg border border-amber-100 bg-white p-3">
+                                    <div key={item.category} className="rounded-lg border border-ami-azul-claro/60 bg-white p-3">
                                         <div className="flex items-center justify-between gap-4">
                                             <div className="relative group max-w-[80%]">
                                                 <div className="flex items-center gap-2">
@@ -931,7 +1002,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                                     </p>
                                                     {TAXONOMY_CATEGORY_DESCRIPTIONS[item.category] && (
                                                         <span
-                                                            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-[11px] font-semibold text-amber-900 cursor-help"
+                                                            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-ami-oro bg-ami-oro/20 text-[11px] font-semibold text-ami-azul cursor-help"
                                                             aria-label={`Información sobre ${item.label}`}
                                                             title={TAXONOMY_CATEGORY_DESCRIPTIONS[item.category]}
                                                         >
@@ -940,18 +1011,18 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                                     )}
                                                 </div>
                                                 {TAXONOMY_CATEGORY_DESCRIPTIONS[item.category] && (
-                                                    <div className="pointer-events-none absolute left-0 top-full z-10 mt-2 hidden w-72 rounded-lg border border-amber-200 bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg group-hover:block">
+                                                    <div className="pointer-events-none absolute left-0 top-full z-10 mt-2 hidden w-72 rounded-lg border border-ami-azul-claro bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg group-hover:block">
                                                         {TAXONOMY_CATEGORY_DESCRIPTIONS[item.category]}
                                                     </div>
                                                 )}
                                             </div>
-                                            <p className="text-sm font-semibold text-amber-900">
+                                            <p className="text-sm font-semibold text-ami-azul">
                                                 {item.percentage.toFixed(1)}%
                                             </p>
                                         </div>
-                                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100">
+                                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-ami-azul-claro/50">
                                             <div
-                                                className="h-full rounded-full bg-amber-500"
+                                                className="h-full rounded-full bg-ami-turquesa"
                                                 style={{ width: `${Math.max(2, Math.min(100, item.percentage))}%` }}
                                             />
                                         </div>
@@ -959,7 +1030,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                 ))}
                             </div>
 
-                            <p className="mt-4 text-xs leading-5 text-amber-800">
+                            <p className="mt-4 text-xs leading-5 text-ami-azul">
                                 Este reparto porcentual expresa compatibilidad relativa entre categorías
                                 posibles. No identifica con certeza el contaminante real ni sustituye
                                 una validación experta o química.

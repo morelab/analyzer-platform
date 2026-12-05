@@ -22,7 +22,7 @@ export default function HomePage({ onStartAnalysis, onOpenMap }: HomePageProps) 
                     <button
                         type="button"
                         onClick={onOpenMap}
-                        className="px-5 py-3 rounded border border-ami-azul text-ami-azul hover:bg-gray-100"
+                        className="px-5 py-3 rounded border border-ami-azul text-ami-azul hover:bg-ami-azul-claro/40"
                     >
                         Ver mapa
                     </button>

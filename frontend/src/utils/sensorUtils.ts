@@ -13,7 +13,7 @@ export function getCategoria(sensor: Sensor): string {
     // 2) Otherwise use the string level
     if (sensor.nivelPolucion && sensor.nivelPolucion !== 'Sin datos') return sensor.nivelPolucion;
     // 3) No data
-    return 'SinDatos';
+    return 'Sin datos';
 }
 
 export function getColor(sensor: Sensor): string {
