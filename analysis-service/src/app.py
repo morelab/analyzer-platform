@@ -7,7 +7,7 @@ import numpy as np
 from flask import Flask, jsonify, render_template_string, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from blank_sensor import is_blank_template, is_flat_roi
+from blank_sensor import is_blank_template
 from pipeline import process_roi
 from roi_extraction import extract_roi_from_image_array
 from sensor_classifier import (
@@ -479,11 +479,10 @@ def taxonomy_score_image_endpoint():
     return jsonify(result)
 
 
-def blank_sensor_response():
-    return jsonify({
-        'success': False,
-        'error': 'Sin partículas detectables. Sube una fotografía del sensor expuesto.',
-    }), 422
+def validate_uploaded_sensor(image_bgr):
+    if is_blank_template(image_bgr):
+        return {'is_sensor': True, 'method': 'blank_template'}
+    return classify_sensor_image(image_bgr)
 
 
 @app.post('/validate-sensor-image')
@@ -494,11 +493,8 @@ def validate_sensor_image_endpoint():
     image_bgr = decode_base64_image(image_b64)
     if image_bgr is None:
         return jsonify({'success': False, 'error': 'Invalid image payload'}), 400
-    if is_blank_template(image_bgr):
-        return blank_sensor_response()
-
     try:
-        validation = classify_sensor_image(image_bgr)
+        validation = validate_uploaded_sensor(image_bgr)
     except SensorImageValidationError as err:
         return jsonify({'success': False, 'error': str(err)}), 500
 
@@ -519,11 +515,8 @@ def process_image_endpoint():
     image_bgr = decode_base64_image(image_b64)
     if image_bgr is None:
         return jsonify({'success': False, 'error': 'Invalid image payload'}), 400
-    if is_blank_template(image_bgr):
-        return blank_sensor_response()
-
     try:
-        validation = classify_sensor_image(image_bgr)
+        validation = validate_uploaded_sensor(image_bgr)
     except SensorImageValidationError as err:
         return jsonify({'success': False, 'error': str(err)}), 500
 
@@ -534,7 +527,10 @@ def process_image_endpoint():
             'validation': validation,
         }), 422
 
+    known_blank_template = validation.get('method') == 'blank_template'
     image_with_contour, roi = extract_roi_from_image_array(image_bgr)
+    if roi is None and known_blank_template:
+        roi = image_bgr
     if roi is None:
         failed_metadata = build_image_metadata_record(
             metadata=image_metadata,
@@ -559,14 +555,12 @@ def process_image_endpoint():
             },
         }), 422
 
-    if is_flat_roi(roi):
-        return blank_sensor_response()
-
     pipeline_results = process_roi(
         roi,
         model_type=model_type,
         image_metadata=image_metadata,
         contextual_data=contextual_data,
+        known_blank_template=known_blank_template,
     )
 
     return jsonify({

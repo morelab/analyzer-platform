@@ -1,13 +1,17 @@
 import type { Sensor } from '../types/sensor';
 
 export function getCategoria(sensor: Sensor): string {
+    const concentration = sensor.metricas?.concentracion;
+    if (concentration === 0 && (sensor.metricas?.pm25 === 0 || sensor.metricas?.pm10 === 0)) {
+        return 'Bajo';
+    }
+
     // 1) If numeric concentration exists, use thresholds
-    if (sensor.metricas?.concentracion !== undefined && sensor.metricas.concentracion > 0) {
-        const c = sensor.metricas.concentracion;
-        if (c >= 150) return 'Extremo';
-        if (c >= 50) return 'Alto';
-        if (c >= 20) return 'Moderado';
-        if (c >= 10) return 'Bueno';
+    if (concentration !== undefined && concentration > 0) {
+        if (concentration >= 150) return 'Extremo';
+        if (concentration >= 50) return 'Alto';
+        if (concentration >= 20) return 'Moderado';
+        if (concentration >= 10) return 'Bueno';
         return 'Bajo'; // < 10 µg/m³
     }
     // 2) Otherwise use the string level

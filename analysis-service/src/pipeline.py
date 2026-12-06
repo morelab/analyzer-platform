@@ -5,6 +5,7 @@ from json import JSONDecodeError
 
 import cv2
 import numpy as np
+from blank_sensor import is_flat_roi
 from dataset_features import (
     STANDARDIZED_ROI_SIZE,
     build_image_feature_record,
@@ -12,7 +13,7 @@ from dataset_features import (
     build_particle_records,
     get_feature_set_catalog,
 )
-from roi_grid_classifier import classify_roi_grid
+from roi_grid_classifier import classify_roi_grid, printed_grid_mask
 from skimage import exposure, filters, measure
 from skimage.util import img_as_ubyte
 from taxonomy_model import score_feature_profile
@@ -21,6 +22,7 @@ DEFAULT_REGRESSION_MODELS = {
     "PM10": {"slope": 5.912886205097057e-05, "intercept": 6.763489480198955},
     "PM25": {"slope": 0.00021507963691545865, "intercept": 5.412905369227905},
 }
+_GRID_CONTRAST_RING = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
 
 
 def normalize_model_type(model_type: str, default: str = "PM10") -> str:
@@ -101,11 +103,30 @@ def apply_sauvola_threshold_inmemory(gray_image: np.ndarray, window_size: int = 
     return binary
 
 
+def _has_grid_particle_contrast(region, original_gray: np.ndarray, grid_mask: np.ndarray) -> bool:
+    ymin, xmin, ymax, xmax = region.bbox
+    top, left = max(0, ymin - 3), max(0, xmin - 3)
+    bottom = min(original_gray.shape[0], ymax + 3)
+    right = min(original_gray.shape[1], xmax + 3)
+    pixels = original_gray[top:bottom, left:right]
+    component = np.zeros(pixels.shape, dtype=np.uint8)
+    component[ymin - top:ymax - top, xmin - left:xmax - left] = region.image
+    ring = cv2.dilate(component, _GRID_CONTRAST_RING) > component
+    if not ring.any() or np.any(ring & (grid_mask[top:bottom, left:right] > 0)):
+        return False
+    background = pixels[ring]
+    background_median = np.median(background)
+    noise = 1.4826 * np.median(np.abs(background - background_median))
+    contrast = background_median - np.median(pixels[component > 0])
+    return bool(contrast >= max(8, 3 * noise))
+
+
 def analyze_particles_inmemory(
     binary_image: np.ndarray,
     original_bgr: np.ndarray = None,
     intensity_image: np.ndarray = None,
     filter_params: dict = None,
+    grid_reference: tuple[np.ndarray, np.ndarray] | None = None,
 ):
     if binary_image is None or binary_image.ndim != 2:
         raise ValueError("binary_image must be a 2D grayscale binary")
@@ -143,6 +164,8 @@ def analyze_particles_inmemory(
         if not (filter_params['min_aspect_ratio'] <= aspect_ratio <= filter_params['max_aspect_ratio']):
             continue
         if not (filter_params['min_feret'] <= feret_diameter <= filter_params['max_feret']):
+            continue
+        if grid_reference is not None and not _has_grid_particle_contrast(region, *grid_reference):
             continue
 
         filtered_regions.append(region)
@@ -212,7 +235,9 @@ def polution_level_inmemory(
     model = models.get(model_type_norm, models.get("PM10", DEFAULT_REGRESSION_MODELS["PM10"]))
     slope = float(model.get("slope", DEFAULT_REGRESSION_MODELS["PM10"]["slope"]))
     intercept = float(model.get("intercept", DEFAULT_REGRESSION_MODELS["PM10"]["intercept"]))
-    concentration_standard = intercept + slope * concentration_sensor_ug_m3
+    concentration_standard = (
+        intercept + slope * concentration_sensor_ug_m3 if analysis_results['num_contours'] else 0.0
+    )
 
     return {
         'model_type': model_type_norm,
@@ -242,16 +267,36 @@ def process_roi(
     model_type: str = "PM10",
     image_metadata: dict = None,
     contextual_data: dict = None,
+    known_blank_template: bool = False,
 ):
     roi_grid_features = classify_roi_grid(roi_bgr)
     gray = convert_to_grayscale_8bit_inmemory(roi_bgr, STANDARDIZED_ROI_SIZE)
-    bg_improved = improve_background_inmemory(gray, kernel_size=(21, 21), sigma=10.0)
-    rescaled = rescale_intensity_inmemory(bg_improved, in_range_percent=(0, 20))
-    clahe_result = clahe_skimage_inmemory(rescaled, clip_limit=0.004, nbins=12)
-    binary_mask = apply_sauvola_threshold_inmemory(clahe_result, window_size=21, k=0.18, invert=True)
+    blank = known_blank_template or is_flat_roi(roi_bgr)
+    grid_reference = None
+    if not blank and roi_grid_features["roi_grid_label"] == "grid":
+        grid_mask = printed_grid_mask(gray)
+        if grid_mask.any():
+            background = gray[grid_mask == 0]
+            blank = bool(background.size and np.ptp(background) <= 2)
+            if not blank:
+                grid_reference = (gray, grid_mask)
+                gray = cv2.inpaint(gray, grid_mask, 3, cv2.INPAINT_TELEA)
+
+    if blank:
+        clahe_result = gray
+        binary_mask = np.zeros_like(gray)
+    else:
+        bg_improved = improve_background_inmemory(gray, kernel_size=(21, 21), sigma=10.0)
+        rescaled = rescale_intensity_inmemory(bg_improved, in_range_percent=(0, 20))
+        clahe_result = clahe_skimage_inmemory(rescaled, clip_limit=0.004, nbins=12)
+        binary_mask = apply_sauvola_threshold_inmemory(clahe_result, window_size=21, k=0.18, invert=True)
+        if grid_reference is not None:
+            binary_mask[grid_reference[1] > 0] = 0
     resized_bgr = cv2.resize(roi_bgr, STANDARDIZED_ROI_SIZE, interpolation=cv2.INTER_CUBIC)
 
-    analysis_results = analyze_particles_inmemory(binary_mask, resized_bgr, intensity_image=clahe_result)
+    analysis_results = analyze_particles_inmemory(
+        binary_mask, resized_bgr, intensity_image=clahe_result, grid_reference=grid_reference,
+    )
     selected_model_type = normalize_model_type(model_type)
 
     pm10_data = polution_level_inmemory(
@@ -314,10 +359,11 @@ def process_roi(
         roi_grid_features=roi_grid_features,
     )
     taxonomy_model = None
-    try:
-        taxonomy_model = score_feature_profile(image_features)
-    except Exception:
-        taxonomy_model = None
+    if particle_records:
+        try:
+            taxonomy_model = score_feature_profile(image_features)
+        except Exception:
+            taxonomy_model = None
 
     return {
         "analysis_results": {

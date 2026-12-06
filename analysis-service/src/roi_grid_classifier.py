@@ -60,6 +60,22 @@ def _build_dark_mask(gray_image: np.ndarray) -> np.ndarray:
     return cv2.morphologyEx(dark_mask, cv2.MORPH_OPEN, clean_kernel, iterations=1)
 
 
+def printed_grid_mask(gray: np.ndarray) -> np.ndarray:
+    """Mask long horizontal and vertical strokes in a rectified sensor grid."""
+    height, width = gray.shape
+    ink = _build_dark_mask(gray)
+    horizontal_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(1, width // 5), 1))
+    vertical_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(1, height // 5)))
+    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN, horizontal_kernel)
+    vertical = cv2.morphologyEx(ink, cv2.MORPH_OPEN, vertical_kernel)
+    if not horizontal.any() or not vertical.any():
+        return np.zeros_like(gray)
+
+    # Include halos around printed strokes introduced by interpolation and JPEG compression.
+    padding = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15))
+    return cv2.dilate(cv2.bitwise_or(horizontal, vertical), padding)
+
+
 def _find_line_segments(
     opened_mask: np.ndarray,
     orientation: str,

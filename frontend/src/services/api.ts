@@ -327,10 +327,11 @@ export type PollutionModelType = 'PM10' | 'PM25';
 
 export interface SensorValidationResult {
     is_sensor: boolean;
-    sensor_probability: number;
-    non_sensor_probability: number;
-    threshold: number;
-    model_input_size: {
+    method?: 'blank_template';
+    sensor_probability?: number;
+    non_sensor_probability?: number;
+    threshold?: number;
+    model_input_size?: {
         width: number;
         height: number;
     };

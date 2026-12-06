@@ -995,6 +995,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                         </div>
 
                         <div className="bg-gray-50 rounded p-4 border border-gray-200 text-sm">
+                            {processed.analysisResults?.num_contours === 0 && (
+                                <p className="mb-1 font-semibold">Sin partículas detectables</p>
+                            )}
                             <p><strong>Concentración PM10:</strong> {pm10Concentration.toFixed(2)} μg/m³</p>
                             <p><strong>Concentración PM2.5:</strong> {pm25Concentration.toFixed(2)} μg/m³</p>
                             <p>
@@ -1036,18 +1039,19 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             </table>
                         </div>
 
-                        <p className="text-sm text-gray-700">
-                            Puedes seguir con la interpretación del análisis revisando las posibles fuentes contaminantes.
-                        </p>
-
                         {taxonomyRanking.length > 0 ? (
-                            <button
-                                type="button"
-                                onClick={() => setStepFiveView('sources')}
-                                className="px-4 py-2 rounded bg-ami-azul text-white"
-                            >
-                                Ver posibles fuentes contaminantes
-                            </button>
+                            <>
+                                <p className="text-sm text-gray-700">
+                                    Puedes seguir con la interpretación del análisis revisando las posibles fuentes contaminantes.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setStepFiveView('sources')}
+                                    className="px-4 py-2 rounded bg-ami-azul text-white"
+                                >
+                                    Ver posibles fuentes contaminantes
+                                </button>
+                            </>
                         ) : (
                             <button
                                 type="button"
