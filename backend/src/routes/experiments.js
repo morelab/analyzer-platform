@@ -1,6 +1,7 @@
 import express from 'express';
 import { Client as MinioClient } from 'minio';
 import { getDatabase } from '../config/database.js';
+import { getSensorName } from '../models/sensor.js';
 
 const router = express.Router();
 
@@ -172,10 +173,12 @@ router.post('/experimentos', async (req, res) => {
         };
 
         const result = await collection.insertOne(doc);
+        const id = result.insertedId.toString();
 
         res.status(201).json({
             success: true,
-            id: result.insertedId.toString(),
+            id,
+            nombre: getSensorName(id),
             imageUrl: inputImageUrl,
         });
     } catch (error) {

@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import L from 'leaflet';
 import {
-    geocode,
-    reverseGeocode,
     processAnalysisImage,
     submitExperiment,
     validateSensorImage,
     type ProcessedAnalysis,
 } from '../../services/api';
+import { geocodeAddress, geocodePlace, reverseGeocode, type AddressQuery, type LocationMatch } from '../../utils/geocoding';
 import { POLLUTION_LEVELS } from '../../constants/pollutionLevels';
 
 interface ParticleAnalysisPageProps {
@@ -23,6 +22,13 @@ const STEP_TITLES: Record<Step, string> = {
     4: 'Confirmación del área',
     5: 'Resultados',
 };
+
+const ADDRESS_FIELDS = [
+    { key: 'street', label: 'Calle o vía', placeholder: 'Calle Corona de Aragón', autoComplete: 'address-line1' },
+    { key: 'houseNumber', label: 'Número (opcional)', placeholder: '42', autoComplete: undefined },
+    { key: 'postalCode', label: 'Código postal (opcional)', placeholder: '50009', autoComplete: 'postal-code' },
+    { key: 'municipality', label: 'Municipio', placeholder: 'Zaragoza', autoComplete: 'address-level2' },
+] as const;
 
 const TAXONOMY_CATEGORY_DESCRIPTIONS: Record<string, string> = {
     combustion_related:
@@ -69,12 +75,18 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [hasConfirmedDates, setHasConfirmedDates] = useState(false);
+    const [locationSearchMode, setLocationSearchMode] = useState<'address' | 'place'>('address');
+    const [addressQuery, setAddressQuery] = useState<AddressQuery>({
+        street: '', houseNumber: '', postalCode: '', municipality: '',
+    });
     const [locationName, setLocationName] = useState('');
     const [selectedLocationName, setSelectedLocationName] = useState('');
+    const [locationPrecision, setLocationPrecision] = useState<LocationMatch['precision'] | 'manual' | null>(null);
     const [markerLocation, setMarkerLocation] = useState<{ lat: number; lon: number } | null>(null);
     const [isResolvingLocation, setIsResolvingLocation] = useState(false);
     const [latitude, setLatitude] = useState<number | null>(null);
     const [longitude, setLongitude] = useState<number | null>(null);
+    const hasLocation = latitude !== null && longitude !== null;
     const [confirmedLocation, setConfirmedLocation] = useState<{ lat: number; lon: number } | null>(null);
     const [imageBase64, setImageBase64] = useState('');
     const [imagePreview, setImagePreview] = useState('');
@@ -82,14 +94,13 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const [photoContext, setPhotoContext] = useState('');
     const [processed, setProcessed] = useState<ProcessedAnalysis | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
-    const [successMessage, setSuccessMessage] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isValidatingImage, setIsValidatingImage] = useState(false);
     const [isSearchingLocation, setIsSearchingLocation] = useState(false);
     const [showInvalidSensorModal, setShowInvalidSensorModal] = useState(false);
     const experiment = { startDate, endDate, latitude, longitude, imageBase64, photoContext, processed, sensorEnvironment };
-    const [savedExperiment, setSavedExperiment] = useState<typeof experiment | null>(null);
+    const [savedExperiment, setSavedExperiment] = useState<(typeof experiment & { sensorName?: string }) | null>(null);
     const [testedExperiment, setTestedExperiment] = useState<typeof experiment | null>(null);
     const completedExperiment = isTestSensor ? testedExperiment : savedExperiment;
     const hasCompletedExperiment = completedExperiment !== null &&
@@ -99,6 +110,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         completedExperiment.imageBase64 === imageBase64 && completedExperiment.photoContext === photoContext &&
         completedExperiment.processed === processed;
     const isSaved = !isTestSensor && hasCompletedExperiment;
+    const savedSensorName = savedExperiment?.sensorName;
+    const saveConfirmation = savedSensorName
+        ? `Se ha guardado el sensor «${savedSensorName}».`
+        : 'Resultado guardado con éxito.';
     const isBusy = isProcessing || isSubmitting || isValidatingImage || isSearchingLocation;
     const canOpenLocation = hasConfirmedDates && sensorEnvironment !== null &&
         startDate !== '' && endDate !== '' && startDate <= endDate;
@@ -116,14 +131,12 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const goToStep = (nextStep: Step) => {
         if (isBusy || !canOpenStep[nextStep]) return;
         setErrorMessage('');
-        setSuccessMessage('');
         setStepFiveView('results');
         setStep(nextStep);
     };
 
     const handleBack = () => {
         setErrorMessage('');
-        setSuccessMessage('');
         if (step === 5 && stepFiveView === 'sources') {
             setStepFiveView('results');
         } else if (step > 1) {
@@ -173,7 +186,8 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         if (step !== 2 || latitude === null || longitude === null || !mapContainerRef.current) return;
 
         if (!mapRef.current) {
-            mapRef.current = L.map(mapContainerRef.current).setView([latitude, longitude], 14);
+            const initialZoom = locationPrecision === 'address' ? 17 : 14;
+            mapRef.current = L.map(mapContainerRef.current).setView([latitude, longitude], initialZoom);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '© OpenStreetMap',
             }).addTo(mapRef.current);
@@ -184,6 +198,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 if (pos) {
                     setLatitude(pos.lat);
                     setLongitude(pos.lng);
+                    setLocationPrecision('manual');
                     setSelectedLocationName(`${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`);
                     setIsResolvingLocation(true);
                     setMarkerLocation({ lat: pos.lat, lon: pos.lng });
@@ -197,9 +212,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         if (markerRef.current) {
             markerRef.current.setLatLng([latitude, longitude]);
         }
-    }, [step, latitude, longitude]);
+    }, [step, latitude, longitude, locationPrecision]);
 
     useEffect(() => {
+        if (step !== 2 || !hasLocation) return;
         return () => {
             if (mapRef.current) {
                 mapRef.current.remove();
@@ -207,7 +223,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 markerRef.current = null;
             }
         };
-    }, [step]);
+    }, [step, hasLocation]);
 
     const handleDatesNext = () => {
         setErrorMessage('');
@@ -227,23 +243,31 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         setStep(2);
     };
 
-    const handleSearchLocation = async () => {
+    const clearLocation = () => {
+        setLatitude(null);
+        setLongitude(null);
+        setConfirmedLocation(null);
+        setSelectedLocationName('');
+        setLocationPrecision(null);
+        setMarkerLocation(null);
+        setIsResolvingLocation(false);
         setErrorMessage('');
-        const searchLocation = locationName.trim();
-        if (!searchLocation) {
-            setErrorMessage('Introduce una ubicación');
-            return;
-        }
+    };
+
+    const handleSearchLocation = async () => {
+        if (isSearchingLocation) return;
+        clearLocation();
         setIsSearchingLocation(true);
         try {
-            const coords = await geocode(searchLocation);
-            setLatitude(coords.lat);
-            setLongitude(coords.lon);
-            setSelectedLocationName(searchLocation);
-            setMarkerLocation(null);
-            setIsResolvingLocation(false);
-        } catch {
-            setErrorMessage('No se encontró la ubicación. Inténtalo de nuevo.');
+            const match = locationSearchMode === 'address'
+                ? await geocodeAddress(addressQuery)
+                : await geocodePlace(locationName);
+            setLatitude(match.lat);
+            setLongitude(match.lon);
+            setSelectedLocationName(match.name);
+            setLocationPrecision(match.precision);
+        } catch (error) {
+            setErrorMessage(error instanceof Error ? error.message : 'No se pudo buscar la ubicación.');
         } finally {
             setIsSearchingLocation(false);
         }
@@ -279,7 +303,6 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         reader.onload = async () => {
             const result = typeof reader.result === 'string' ? reader.result : '';
             setErrorMessage('');
-            setSuccessMessage('');
 
             const nextImageBase64 = result.includes(',') ? result.split(',')[1] : result;
 
@@ -297,7 +320,6 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 setPhotoContext('');
                 setProcessed(null);
                 setStepFiveView('results');
-                setSuccessMessage('');
             } catch (error) {
                 event.target.value = '';
                 if (error instanceof Error && error.message) {
@@ -354,7 +376,6 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         }
         if (isTestSensor) {
             setErrorMessage('');
-            setSuccessMessage('');
             setTestedExperiment(experiment);
             setStepFiveView('results');
             setStep(5);
@@ -392,10 +413,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
 
         setIsSubmitting(true);
         setErrorMessage('');
-        setSuccessMessage('');
 
         try {
-            await submitExperiment({
+            const result = await submitExperiment({
                 sensorEnvironment,
                 startDate,
                 endDate,
@@ -413,8 +433,8 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 },
                 taxonomyModel: processed.taxonomyModel,
             });
-            setSavedExperiment(experiment);
-            setSuccessMessage('Resultado guardado correctamente.');
+            const sensorName = result.nombre ?? (result.id ? `Sensor ${result.id.slice(-6)}` : undefined);
+            setSavedExperiment({ ...experiment, sensorName });
             setStepFiveView('results');
             setStep(5);
         } catch (error) {
@@ -533,7 +553,6 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 )}
 
                 {errorMessage && <div className="mb-4 rounded bg-red-100 text-red-800 px-3 py-2">{errorMessage}</div>}
-                {successMessage && <div className="mb-4 rounded bg-green-100 text-green-800 px-3 py-2">{successMessage}</div>}
 
                 {step > 1 && (
                     <button
@@ -631,14 +650,76 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                         }}
                     >
                         <h2 className="font-semibold text-lg">Paso 2. ¿Dónde se hizo el experimento?</h2>
-                        <div className="flex gap-2">
-                            <input
-                                type="text"
-                                value={locationName}
-                                onChange={(e) => setLocationName(e.target.value)}
-                                placeholder="Ej.: Bilbao"
-                                className="flex-1 border border-gray-300 rounded px-3 py-2"
-                            />
+                        <fieldset disabled={isSearchingLocation} className="space-y-3">
+                            <legend className="mb-1 text-sm font-medium">Buscar ubicación</legend>
+                            <div className="flex flex-wrap gap-4 text-sm">
+                                <label className="flex items-center gap-2">
+                                    <input
+                                        type="radio"
+                                        name="location-search-mode"
+                                        checked={locationSearchMode === 'address'}
+                                        onChange={() => {
+                                            setLocationSearchMode('address');
+                                            clearLocation();
+                                        }}
+                                        className="accent-ami-azul"
+                                    />
+                                    Por dirección
+                                </label>
+                                <label className="flex items-center gap-2">
+                                    <input
+                                        type="radio"
+                                        name="location-search-mode"
+                                        checked={locationSearchMode === 'place'}
+                                        onChange={() => {
+                                            setLocationSearchMode('place');
+                                            clearLocation();
+                                        }}
+                                        className="accent-ami-azul"
+                                    />
+                                    Por localidad o lugar
+                                </label>
+                            </div>
+                            {locationSearchMode === 'address' ? (
+                                <>
+                                    <p className="text-sm text-gray-700">
+                                        Introduce la calle y el municipio. Añade el número y el código postal si los conoces.
+                                        Ejemplo de dirección completa «Calle Corona de Aragón, 42, 50009 Zaragoza».
+                                    </p>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {ADDRESS_FIELDS.map(({ key, label, placeholder, autoComplete }) => (
+                                            <label key={key} className="block text-sm font-medium">
+                                                {label}
+                                                <input
+                                                    type="text"
+                                                    value={addressQuery[key]}
+                                                    onChange={(e) => {
+                                                        setAddressQuery({ ...addressQuery, [key]: e.target.value });
+                                                        clearLocation();
+                                                    }}
+                                                    autoComplete={autoComplete}
+                                                    placeholder={placeholder}
+                                                    className="mt-1 block w-full rounded border border-gray-300 px-3 py-2"
+                                                />
+                                            </label>
+                                        ))}
+                                    </div>
+                                </>
+                            ) : (
+                                <label className="block text-sm font-medium">
+                                    Localidad, barrio o nombre del lugar
+                                    <input
+                                        type="text"
+                                        value={locationName}
+                                        onChange={(e) => {
+                                            setLocationName(e.target.value);
+                                            clearLocation();
+                                        }}
+                                        placeholder="Ej.: Casa del Estudiante, Zaragoza"
+                                        className="mt-1 block w-full rounded border border-gray-300 px-3 py-2"
+                                    />
+                                </label>
+                            )}
                             <button
                                 type="submit"
                                 disabled={isSearchingLocation}
@@ -646,15 +727,25 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             >
                                 {isSearchingLocation ? 'Buscando...' : 'Buscar'}
                             </button>
-                        </div>
+                        </fieldset>
                         {latitude !== null && longitude !== null && (
                             <>
-                                <p className="text-sm text-gray-600">
-                                    Si el lugar buscado es aproximado, arrastra el marcador para fijar la posición exacta.
-                                </p>
                                 <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
                                     <p>
-                                        <strong>Lugar seleccionado:</strong> {selectedLocationName || 'Ubicación buscada'}
+                                        <strong>
+                                            {locationPrecision === 'address' && 'Dirección encontrada'}
+                                            {locationPrecision === 'manual' && 'Ubicación ajustada en el mapa'}
+                                            {(locationPrecision === 'street' || locationPrecision === 'place') && 'Ubicación aproximada'}
+                                        </strong>
+                                    </p>
+                                    <p>{selectedLocationName}</p>
+                                    {locationPrecision === 'street' && (
+                                        <p>{addressQuery.houseNumber.trim()
+                                            ? 'Encontramos la calle. No pudimos verificar el portal con los datos indicados.'
+                                            : 'Añade el número si quieres buscar el portal.'}</p>
+                                    )}
+                                    <p className="mt-1">
+                                        Revisa el punto en el mapa y arrastra el marcador si necesitas ajustarlo.
                                     </p>
                                     {isResolvingLocation && (
                                         <p role="status">Buscando el nombre de la ubicación...</p>
@@ -848,6 +939,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                     <div className="space-y-4">
                         <h2 className="font-semibold text-lg">Resultados del análisis</h2>
 
+                        <p role="status" className="rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 py-4 text-lg font-semibold text-emerald-900">
+                            {isTestSensor ? 'Análisis de prueba completado. No se han guardado los datos ni la imagen.' : saveConfirmation}
+                        </p>
+
                         <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
                             <p className="text-sm leading-6 text-gray-700">
                                 A partir de la imagen del sensor, el sistema detecta el área del sensor,
@@ -941,14 +1036,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             </table>
                         </div>
 
-                        <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 py-4">
-                            <p className="text-lg font-semibold text-emerald-900">
-                                {isTestSensor ? 'Análisis de prueba completado. No se han guardado los datos ni la imagen.' : 'Resultado guardado con éxito.'}
-                            </p>
-                            <p className="mt-1 text-sm text-emerald-900">
-                                Puedes seguir con la interpretación del análisis revisando las posibles fuentes contaminantes.
-                            </p>
-                        </div>
+                        <p className="text-sm text-gray-700">
+                            Puedes seguir con la interpretación del análisis revisando las posibles fuentes contaminantes.
+                        </p>
 
                         {taxonomyRanking.length > 0 ? (
                             <button

@@ -392,7 +392,7 @@ export async function submitExperiment(payload: {
         areaPercentage: number;
     };
     taxonomyModel?: ProcessedAnalysis['taxonomyModel'];
-}): Promise<{ success: boolean; id?: string; imageUrl?: string }> {
+}): Promise<{ success: boolean; id?: string; nombre?: string; imageUrl?: string }> {
     const response = await fetch('/api/experimentos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -402,6 +402,7 @@ export async function submitExperiment(payload: {
     const parsed = await parseApiResponse<{
         success?: boolean;
         id?: string;
+        nombre?: string;
         imageUrl?: string;
         error?: string;
         details?: string;
@@ -420,5 +421,5 @@ export async function submitExperiment(payload: {
         throw new Error(buildApiError(response, normalizedForError, 'Error guardando experimento'));
     }
 
-    return { success: true, id: data.id, imageUrl: data.imageUrl };
+    return { success: true, id: data.id, nombre: data.nombre, imageUrl: data.imageUrl };
 }

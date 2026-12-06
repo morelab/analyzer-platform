@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import MapContainer from '../Map/MapContainer';
 import FilterControls from '../Map/FilterControls';
 import Legend from '../Legend';
@@ -47,15 +47,20 @@ const LEGACY_TAXONOMY_LABELS = new Map([
     ['Materiales sinteticos fibrosos', 'Materiales sintéticos fibrosos'],
 ]);
 
+const normalizeSensorName = (name: string) =>
+    name.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
 const applyFilters = (
     sensors: Sensor[],
     searchState: SearchState,
     diy: boolean,
-    official: boolean
+    official: boolean,
+    nameQuery: string,
 ) => {
     return sensors.filter((sensor) => {
         if (sensor.type === 'diy' && !diy) return false;
         if (sensor.type === 'official' && !official) return false;
+        if (nameQuery && !normalizeSensorName(sensor.nombre ?? '').includes(nameQuery)) return false;
 
         let ok = true;
 
@@ -90,10 +95,11 @@ const applyFilters = (
 
 export default function MapPage({ isActive }: MapPageProps) {
     const [allSensors, setAllSensors] = useState<Sensor[]>([]);
-    const [filteredSensors, setFilteredSensors] = useState<Sensor[]>([]);
+    const [sensorName, setSensorName] = useState('');
     const [selectedSensor, setSelectedSensor] = useState<Sensor | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isLoadingSelectedSensor, setIsLoadingSelectedSensor] = useState(false);
+    const selectedSensorRequest = useRef(0);
     const [mapCenter, setMapCenter] = useState<[number, number]>([40.4168, -3.7038]);
     const [mapZoom, setMapZoom] = useState(5);
     const [radiusCircle, setRadiusCircle] = useState<{
@@ -159,10 +165,11 @@ export default function MapPage({ isActive }: MapPageProps) {
         void loadSensors();
     }, [isActive, loadSensors]);
 
-    useEffect(() => {
-        const filtered = applyFilters(allSensors, activeSearch, showDIY, showOfficial);
-        setFilteredSensors(filtered);
-    }, [showDIY, showOfficial, allSensors, activeSearch]);
+    const nameQuery = normalizeSensorName(sensorName);
+    const filteredSensors = useMemo(
+        () => applyFilters(allSensors, activeSearch, showDIY, showOfficial, nameQuery),
+        [allSensors, activeSearch, showDIY, showOfficial, nameQuery],
+    );
 
     const handleSearch = async (
         city: string,
@@ -233,7 +240,10 @@ export default function MapPage({ isActive }: MapPageProps) {
         setMapCenter([40.4168, -3.7038]);
         setMapZoom(5);
         setRadiusCircle(null);
+        setSensorName('');
+        selectedSensorRequest.current++;
         setSelectedSensor(null);
+        setIsLoadingSelectedSensor(false);
         setShowDIY(true);
         setShowOfficial(true);
         setActiveSearch({
@@ -245,23 +255,25 @@ export default function MapPage({ isActive }: MapPageProps) {
         });
     };
 
-    const handleSensorClick = async (sensor: Sensor) => {
+    const handleSensorClick = useCallback(async (sensor: Sensor) => {
+        const request = ++selectedSensorRequest.current;
         setSelectedSensor(sensor);
 
         if (sensor.type !== 'diy') {
+            setIsLoadingSelectedSensor(false);
             return;
         }
 
         setIsLoadingSelectedSensor(true);
         try {
             const fullSensor = await fetchSensorById(sensor.id);
-            if (fullSensor) {
+            if (fullSensor && request === selectedSensorRequest.current) {
                 setSelectedSensor({ ...fullSensor, type: 'diy' });
             }
         } finally {
-            setIsLoadingSelectedSensor(false);
+            if (request === selectedSensorRequest.current) setIsLoadingSelectedSensor(false);
         }
-    };
+    }, []);
 
     const selectedTaxonomyRanking = (selectedSensor?.taxonomyModel?.ranked_categories ?? []).map((item) => ({
         ...item,
@@ -284,6 +296,8 @@ export default function MapPage({ isActive }: MapPageProps) {
                             <FilterControls
                                 onFilter={handleSearch}
                                 onReset={handleReset}
+                                sensorName={sensorName}
+                                onSensorNameChange={setSensorName}
                                 filteredSensors={filteredSensors}
                                 isLoading={isLoading}
                                 showDIY={showDIY}

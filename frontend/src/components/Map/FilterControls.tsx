@@ -11,6 +11,8 @@ interface FilterControlsProps {
         endDate: string
     ) => void;
     onReset: () => void;
+    sensorName: string;
+    onSensorNameChange: (name: string) => void;
     filteredSensors: Sensor[];
     isLoading: boolean;
     showDIY: boolean;
@@ -21,6 +23,8 @@ interface FilterControlsProps {
 export default function FilterControls({
     onFilter,
     onReset,
+    sensorName,
+    onSensorNameChange,
     filteredSensors,
     isLoading,
     showDIY,
@@ -121,8 +125,29 @@ export default function FilterControls({
     };
 
     const hasResults = filteredSensors.length > 0;
+    const count = filteredSensors.length;
     return (
         <div>
+            <div className="mb-4">
+                <label htmlFor="sensor-name-search" className="mb-1 block font-semibold">
+                    Buscar por nombre de sensor
+                </label>
+                <input
+                    type="search"
+                    id="sensor-name-search"
+                    value={sensorName}
+                    onChange={(e) => onSensorNameChange(e.target.value)}
+                    placeholder="Ej.: Sensor ab12cd"
+                    className="w-full max-w-sm rounded border border-gray-300 px-3 py-1"
+                />
+                <p role="status" className="text-sm text-gray-700">
+                    {sensorName.trim() && !isLoading && (
+                        hasResults
+                            ? `${count} ${count === 1 ? 'sensor encontrado' : 'sensores encontrados'}`
+                            : 'No se encontraron sensores con ese nombre.'
+                    )}
+                </p>
+            </div>
             <form
                 onSubmit={(e) => {
                     e.preventDefault();

@@ -31,6 +31,12 @@ export default function Legend() {
                         </span>
                         <span>Triángulo: estaciones oficiales. Izquierda PM10, derecha PM2.5.</span>
                     </div>
+                    <div className="mt-2 flex items-center gap-2">
+                        <span aria-hidden="true" className="inline-grid size-5 shrink-0 place-items-center rounded-full bg-ami-azul text-xs font-bold text-white">
+                            2
+                        </span>
+                        <span>Marcador con número: varios sensores en el mismo punto.</span>
+                    </div>
                 </div>
                 {POLLUTION_LEVELS.map((level) => (
                     <div key={level.name} className="flex items-center gap-2 mb-2 text-sm">

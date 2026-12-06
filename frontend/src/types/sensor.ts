@@ -47,11 +47,26 @@ export interface SensoresResponse {
 export interface GeocodingResult {
     lat: string;
     lon: string;
+    name?: string;
+    display_name?: string;
     osm_type?: 'node' | 'way' | 'relation';
     osm_id?: number;
     category?: string;
     addresstype?: string;
     type?: string;
+    address?: {
+        house_number?: string;
+        road?: string;
+        pedestrian?: string;
+        residential?: string;
+        footway?: string;
+        city?: string;
+        town?: string;
+        village?: string;
+        hamlet?: string;
+        municipality?: string;
+        postcode?: string;
+    };
 }
 
 export interface ImageData {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
-import { geocode, reverseGeocode } from '../src/utils/geocoding.ts';
+import { geocode, geocodeAddress, geocodePlace, reverseGeocode } from '../src/utils/geocoding.ts';
 
 afterEach(() => mock.restoreAll());
 
@@ -72,6 +72,87 @@ test('empty results, invalid coordinates and failed searches report errors', asy
         await assert.rejects(geocode('Bilbao'));
         mock.restoreAll();
     }
+});
+
+const zaragozaAddress = {
+    street: 'Calle Corona de Aragón',
+    houseNumber: '42',
+    postalCode: '50009',
+    municipality: 'Zaragoza',
+};
+const zaragozaPortal = {
+    lat: '41.64449',
+    lon: '-0.90076',
+    category: 'building',
+    address: {
+        road: 'Calle de Corona de Aragón', house_number: '42', postcode: '50009', city: 'Zaragoza',
+    },
+};
+
+test('finds a portal using the address fields, skipping mismatches even if they rank first', async () => {
+    const fetch = responses([
+        { ...zaragozaPortal, lat: '41.23', address: { ...zaragozaPortal.address, city: 'Caspe', county: 'Zaragoza' } },
+        { ...zaragozaPortal, lat: '41.25', address: { ...zaragozaPortal.address, postcode: '50017' } },
+        { ...zaragozaPortal, lat: '41.30', address: { ...zaragozaPortal.address, house_number: '4' } },
+        zaragozaPortal,
+    ]);
+    assert.deepEqual(await geocodeAddress(zaragozaAddress), {
+        lat: 41.64449, lon: -0.90076, name: 'Calle de Corona de Aragón, 42, 50009, Zaragoza', precision: 'address',
+    });
+    const { searchParams } = new URL(fetch.mock.calls[0].arguments[0]);
+    assert.equal(searchParams.get('street'), '42 Calle Corona de Aragón');
+    assert.equal(searchParams.get('city'), 'Zaragoza');
+    assert.equal(searchParams.get('postalcode'), '50009');
+    assert.equal(searchParams.get('addressdetails'), '1');
+    assert.equal(searchParams.has('featureType'), false);
+    assert.equal(searchParams.has('q'), false);
+});
+
+test('rejects a matching street when a supplied postal code differs or cannot be verified', async () => {
+    for (const postcode of ['50017', undefined]) {
+        const fetch = responses([{ ...zaragozaPortal, address: { ...zaragozaPortal.address, postcode } }]);
+        await assert.rejects(geocodeAddress(zaragozaAddress), /verificar el código postal/);
+        assert.equal(fetch.mock.callCount(), 1);
+        mock.restoreAll();
+    }
+});
+
+test('only matches municipalities, not provinces or counties', async () => {
+    responses([{ ...zaragozaPortal, address: { ...zaragozaPortal.address, town: 'Caspe', city: undefined, county: 'Zaragoza' } }]);
+    await assert.rejects(geocodeAddress(zaragozaAddress), /portal en el municipio indicado/);
+});
+
+test('can locate a street approximately when it cannot verify a portal', async () => {
+    const street = {
+        ...zaragozaPortal, category: 'highway', address: { ...zaragozaPortal.address, house_number: undefined },
+    };
+    responses([street], [zaragozaPortal, street]);
+    const expected = {
+        lat: 41.64449, lon: -0.90076, name: 'Calle de Corona de Aragón, 50009, Zaragoza', precision: 'street',
+    };
+    assert.deepEqual(await geocodeAddress(zaragozaAddress), expected);
+    assert.deepEqual(await geocodeAddress({ ...zaragozaAddress, houseNumber: '' }), expected);
+});
+
+test('requires a street and municipality, with the portal and postal code optional', async () => {
+    const fetch = responses([zaragozaPortal]);
+    await assert.rejects(geocodeAddress({ ...zaragozaAddress, street: '' }), /calle o vía/);
+    await assert.rejects(geocodeAddress({ ...zaragozaAddress, municipality: '' }), /Introduce el municipio/);
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal((await geocodeAddress({ ...zaragozaAddress, postalCode: '' })).precision, 'address');
+    assert.equal(new URL(fetch.mock.calls[0].arguments[0]).searchParams.has('postalcode'), false);
+});
+
+test('can find a named place directly and reports it as approximate', async () => {
+    const fetch = responses([{
+        ...zaragozaPortal, display_name: 'Casa del Estudiante, Zaragoza, España',
+    }]);
+    assert.deepEqual(await geocodePlace('Casa del Estudiante, Zaragoza'), {
+        lat: 41.64449, lon: -0.90076, name: 'Casa del Estudiante, Zaragoza, España', precision: 'place',
+    });
+    const { searchParams } = new URL(fetch.mock.calls[0].arguments[0]);
+    assert.equal(searchParams.get('q'), 'Casa del Estudiante, Zaragoza');
+    assert.equal(searchParams.has('featureType'), false);
 });
 
 test('reverse lookup requests the address at the dropped marker coordinates', async () => {

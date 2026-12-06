@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { Sensor } from '../../types/sensor';
+import { formatDate, formatDateTime } from '../../utils/dateUtils';
 import { getColor, getCategoria, getColorByConcentration } from '../../utils/sensorUtils';
 
 interface MapContainerProps {
@@ -13,6 +14,65 @@ interface MapContainerProps {
         radiusKm: number;
     } | null;
     onSensorClick?: (sensor: Sensor) => void;
+}
+
+function addSensorGroup(
+    layer: L.LayerGroup,
+    position: L.LatLngTuple,
+    sensors: Sensor[],
+    onSensorClick?: (sensor: Sensor) => void,
+) {
+    const label = `${sensors.length} sensores en este punto`;
+    const count = document.createElement('span');
+    count.textContent = String(sensors.length);
+    count.setAttribute('aria-hidden', 'true');
+    const marker = L.marker(position, {
+        title: label,
+        icon: L.divIcon({
+            className: 'grid place-items-center rounded-full border-2 border-white bg-ami-azul text-sm font-bold text-white shadow-md',
+            html: count,
+            iconSize: [36, 36],
+            popupAnchor: [0, -18],
+        }),
+    });
+
+    const popup = document.createElement('div');
+    const heading = document.createElement('strong');
+    heading.textContent = label;
+    const list = document.createElement('ul');
+    list.className = 'mt-2 space-y-1';
+    popup.append(heading, list);
+
+    for (const sensor of sensors) {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'block w-full break-words rounded border border-ami-azul-claro px-2 py-1.5 text-left text-ami-azul hover:bg-ami-azul-claro/40';
+
+        const name = document.createElement('span');
+        name.className = 'block font-semibold';
+        name.textContent = sensor.nombre;
+
+        const isOfficial = sensor.type === 'official';
+        const date = isOfficial && !sensor.fechaInicio?.trim()
+            ? formatDateTime(sensor.fechaRecogida)
+            : formatDate(sensor.fechaRecogida);
+        const details = document.createElement('span');
+        details.className = 'block text-xs text-gray-700';
+        details.textContent = `${isOfficial ? 'Estación oficial' : 'Sensor DIY'} · Recogida: ${date}`;
+
+        button.append(name, details);
+        button.addEventListener('click', () => {
+            onSensorClick?.(sensor);
+            marker.closePopup();
+            marker.getElement()?.focus({ preventScroll: true });
+        });
+        item.append(button);
+        list.append(item);
+    }
+
+    marker.bindPopup(popup, { minWidth: 180, maxWidth: 240, maxHeight: 220 });
+    layer.addLayer(marker);
 }
 
 export default function MapContainer({
@@ -69,19 +129,30 @@ export default function MapContainer({
 
     // Update markers
     useEffect(() => {
-        if (!markerLayerRef.current) return;
+        const layer = markerLayerRef.current;
+        if (!layer) return;
 
-        markerLayerRef.current.clearLayers();
+        layer.clearLayers();
+        const sensorsByLocation = new Map<string, Sensor[]>();
 
-        sensors.forEach((sensor) => {
-            if (!sensor.ubicacion) return;
+        for (const sensor of sensors) {
+            if (!sensor.ubicacion) continue;
             const { latitud, longitud } = sensor.ubicacion;
-            if (
-                typeof latitud !== 'number' ||
-                typeof longitud !== 'number' ||
-                !isFinite(latitud) ||
-                !isFinite(longitud)
-            ) return;
+            if (!Number.isFinite(latitud) || !Number.isFinite(longitud)) continue;
+
+            const key = `${latitud},${longitud}`;
+            const group = sensorsByLocation.get(key);
+            if (group) group.push(sensor);
+            else sensorsByLocation.set(key, [sensor]);
+        }
+
+        for (const group of sensorsByLocation.values()) {
+            const [sensor] = group;
+            const { latitud, longitud } = sensor.ubicacion;
+            if (group.length > 1) {
+                addSensorGroup(layer, [latitud, longitud], group, onSensorClick);
+                continue;
+            }
 
             const isOfficial = sensor.type === 'official';
             const marker = isOfficial
@@ -162,8 +233,8 @@ export default function MapContainer({
                 marker.on('click', () => onSensorClick(sensor));
             }
 
-            markerLayerRef.current!.addLayer(marker);
-        });
+            layer.addLayer(marker);
+        }
     }, [sensors, onSensorClick]);
 
     // Update radius circle

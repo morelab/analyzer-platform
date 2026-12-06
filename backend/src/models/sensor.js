@@ -1,6 +1,10 @@
 import { getDatabase } from '../config/database.js';
 import { ObjectId } from 'mongodb';
 
+export function getSensorName(id) {
+    return `Sensor ${id.slice(-6)}`;
+}
+
 function getConfiguredCollections() {
     const configured = (process.env.MONGODB_COLLECTION || '')
         .split(',')
@@ -62,10 +66,11 @@ function mapSensorToFrontend(doc) {
         numberOrNull(doc['Localización longitud']) ?? numberOrNull(doc['Localizacion longitud']);
     const effectiveConcentration = pm25Raw ?? pm10Raw ?? legacyConcentration;
     const pollutionLabel = buildPollutionLabel(effectiveConcentration);
+    const id = doc._id.toString();
 
     return {
-        id: doc._id.toString(),
-        nombre: `Sensor ${doc._id.toString().slice(-6)}`,
+        id,
+        nombre: getSensorName(id),
         ubicacion: {
             latitud: latitude ?? Number.NaN,
             longitud: longitude ?? Number.NaN,
