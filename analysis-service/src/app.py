@@ -7,6 +7,7 @@ import numpy as np
 from flask import Flask, jsonify, render_template_string, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from blank_sensor import is_blank_template, is_flat_roi
 from pipeline import process_roi
 from roi_extraction import extract_roi_from_image_array
 from sensor_classifier import (
@@ -478,6 +479,13 @@ def taxonomy_score_image_endpoint():
     return jsonify(result)
 
 
+def blank_sensor_response():
+    return jsonify({
+        'success': False,
+        'error': 'Sin partículas detectables. Sube una fotografía del sensor expuesto.',
+    }), 422
+
+
 @app.post('/validate-sensor-image')
 def validate_sensor_image_endpoint():
     payload = request.get_json(silent=True) or {}
@@ -486,6 +494,8 @@ def validate_sensor_image_endpoint():
     image_bgr = decode_base64_image(image_b64)
     if image_bgr is None:
         return jsonify({'success': False, 'error': 'Invalid image payload'}), 400
+    if is_blank_template(image_bgr):
+        return blank_sensor_response()
 
     try:
         validation = classify_sensor_image(image_bgr)
@@ -509,6 +519,8 @@ def process_image_endpoint():
     image_bgr = decode_base64_image(image_b64)
     if image_bgr is None:
         return jsonify({'success': False, 'error': 'Invalid image payload'}), 400
+    if is_blank_template(image_bgr):
+        return blank_sensor_response()
 
     try:
         validation = classify_sensor_image(image_bgr)
@@ -546,6 +558,9 @@ def process_image_endpoint():
                 'feature_sets': get_feature_set_catalog(),
             },
         }), 422
+
+    if is_flat_roi(roi):
+        return blank_sensor_response()
 
     pipeline_results = process_roi(
         roi,
