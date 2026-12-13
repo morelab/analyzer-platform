@@ -6,8 +6,8 @@ import router from './experiments.js';
 const submit = router.stack.find((layer) => layer.route?.path === '/experimentos').route.stack[0].handle;
 const experiment = {
     sensorEnvironment: 'indoor',
-    startDate: '2026-10-01',
-    endDate: '2026-10-02',
+    startDate: '2024-10-01',
+    endDate: '2024-10-02',
     latitude: 43.26,
     longitude: -2.93,
     pm10Concentration: 12,
@@ -69,5 +69,25 @@ test('accepts both indoor and outdoor test sensors', async () => {
         const response = await request({ ...experiment, sensorEnvironment, isTestSensor: true });
         assert.equal(response.statusCode, 200);
         assert.deepEqual(response.body, { success: true, saved: false });
+    }
+});
+
+test('allows today in Madrid and rejects a future date in either field', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-07-14T22:15:00Z') });
+    const today = { ...experiment, startDate: '2026-07-15', endDate: '2026-07-15', isTestSensor: true };
+    assert.equal((await request(today)).statusCode, 200);
+
+    for (const field of ['startDate', 'endDate']) {
+        const result = await request({ ...today, [field]: '2026-07-16' });
+        assert.equal(result.statusCode, 400);
+        assert.match(result.body.error, /no pueden ser futuras/);
+    }
+});
+
+test('rejects invalid calendar dates', async () => {
+    for (const endDate of ['2024-02-30', '2024-13-01', '01/10/2024']) {
+        const result = await request({ ...experiment, endDate, isTestSensor: true });
+        assert.equal(result.statusCode, 400);
+        assert.match(result.body.error, /deben ser válidas/);
     }
 });

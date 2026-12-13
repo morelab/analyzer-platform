@@ -54,6 +54,7 @@ export interface GeocodingResult {
     category?: string;
     addresstype?: string;
     type?: string;
+    namedetails?: Record<string, string>;
     address?: {
         house_number?: string;
         road?: string;
@@ -66,6 +67,7 @@ export interface GeocodingResult {
         hamlet?: string;
         municipality?: string;
         postcode?: string;
+        country_code?: string;
     };
 }
 

@@ -23,6 +23,16 @@ const minioClient = new MinioClient({
 
 let bucketReady = false;
 
+const experimentDateFormatter = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+function isCalendarDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(value);
+    return date.getUTCFullYear() > 0 && date.toISOString().slice(0, 10) === value;
+}
+
 function numberOrNull(value) {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     if (typeof value === 'string') {
@@ -119,6 +129,18 @@ router.post('/experimentos', async (req, res) => {
 
         if (!startDate || !endDate) {
             return res.status(400).json({ success: false, error: 'Faltan fechas del experimento' });
+        }
+
+        if (!isCalendarDate(startDate) || !isCalendarDate(endDate)) {
+            return res.status(400).json({ success: false, error: 'Las fechas del experimento deben ser válidas.' });
+        }
+
+        const today = experimentDateFormatter.format(new Date());
+        if (startDate > today || endDate > today) {
+            return res.status(400).json({
+                success: false,
+                error: 'Las fechas de colocación y retirada no pueden ser futuras.',
+            });
         }
 
         if (

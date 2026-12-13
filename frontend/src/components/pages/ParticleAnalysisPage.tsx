@@ -24,11 +24,15 @@ const STEP_TITLES: Record<Step, string> = {
 };
 
 const ADDRESS_FIELDS = [
-    { key: 'street', label: 'Calle o vía', placeholder: 'Calle Corona de Aragón', autoComplete: 'address-line1' },
+    { key: 'street', label: 'Calle o vía', placeholder: 'Calle de Corona de Aragón', autoComplete: 'address-line1' },
     { key: 'houseNumber', label: 'Número (opcional)', placeholder: '42', autoComplete: undefined },
     { key: 'postalCode', label: 'Código postal (opcional)', placeholder: '50009', autoComplete: 'postal-code' },
     { key: 'municipality', label: 'Municipio', placeholder: 'Zaragoza', autoComplete: 'address-level2' },
 ] as const;
+
+const experimentDateFormatter = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
+});
 
 const TAXONOMY_CATEGORY_DESCRIPTIONS: Record<string, string> = {
     combustion_related:
@@ -65,6 +69,25 @@ function getPollutionLevelLabel(concentration: number): string {
         return 'Nivel de contaminación Muy malo, entre 100 y 150 μg/m³';
     }
     return 'Nivel de contaminación Extremo, más de 150 μg/m³';
+}
+
+function SensorRoiExample({ alt }: { alt: string }) {
+    const roiCorners = '29% 42%, 27% 83%, 83% 84%, 82.5% 42.5%';
+    return (
+        <span className="relative block overflow-hidden rounded">
+            <img src="/sensor-ejemplo.png" alt={alt} width={1536} height={2048} className="block h-auto w-full" />
+            <span
+                aria-hidden="true"
+                className="absolute inset-0 bg-slate-950/50"
+                style={{ clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${roiCorners}, 29% 42%)` }}
+            />
+            <span
+                aria-hidden="true"
+                className="absolute inset-0 bg-emerald-400/30"
+                style={{ clipPath: `polygon(${roiCorners})` }}
+            />
+        </span>
+    );
 }
 
 export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPageProps) {
@@ -115,8 +138,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
         ? `Se ha guardado el sensor «${savedSensorName}».`
         : 'Resultado guardado con éxito.';
     const isBusy = isProcessing || isSubmitting || isValidatingImage || isSearchingLocation;
+    const today = experimentDateFormatter.format(new Date());
+    const hasFutureDates = [startDate, endDate].some((date) => date.length > today.length || date > today);
     const canOpenLocation = hasConfirmedDates && sensorEnvironment !== null &&
-        startDate !== '' && endDate !== '' && startDate <= endDate;
+        startDate !== '' && endDate !== '' && !hasFutureDates && startDate <= endDate;
     const canOpenImage = canOpenLocation && confirmedLocation !== null &&
         confirmedLocation.lat === latitude && confirmedLocation.lon === longitude;
     const canOpenArea = canOpenImage && processed !== null && photoContext.length > 0;
@@ -235,6 +260,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
             setErrorMessage('Introduce ambas fechas');
             return;
         }
+        if (hasFutureDates) {
+            setErrorMessage('Las fechas de colocación y retirada no pueden ser futuras.');
+            return;
+        }
         if (startDate > endDate) {
             setErrorMessage('La fecha de inicio debe ser anterior a la fecha de retirada');
             return;
@@ -262,6 +291,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
             const match = locationSearchMode === 'address'
                 ? await geocodeAddress(addressQuery)
                 : await geocodePlace(locationName);
+            if (locationSearchMode === 'address' && match.precision === 'place') {
+                setLocationName(addressQuery.municipality.trim());
+                setLocationSearchMode('place');
+            }
             setLatitude(match.lat);
             setLongitude(match.lon);
             setSelectedLocationName(match.name);
@@ -467,6 +500,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const taxonomyNote =
         processed?.taxonomyModel?.note ??
         'Este modelo probabilístico ofrece una estimación orientativa basada en compatibilidad con categorías posibles.';
+    const formError = errorMessage && (
+        <p role="alert" className="rounded bg-red-100 px-3 py-2 text-red-800">{errorMessage}</p>
+    );
 
     return (
         <div className="container mx-auto px-4 py-6">
@@ -552,7 +588,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                     </div>
                 )}
 
-                {errorMessage && <div className="mb-4 rounded bg-red-100 text-red-800 px-3 py-2">{errorMessage}</div>}
+                {step > 2 && formError && <div className="mb-4">{formError}</div>}
 
                 {step > 1 && (
                     <button
@@ -568,6 +604,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 {step === 1 && (
                     <form
                         className="space-y-4"
+                        noValidate
                         onSubmit={(e) => {
                             e.preventDefault();
                             handleDatesNext();
@@ -615,6 +652,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             <input
                                 type="date"
                                 value={startDate}
+                                max={today}
                                 onChange={(e) => setStartDate(e.target.value)}
                                 onFocus={(e) => openNativeDatePicker(e.currentTarget)}
                                 onClick={(e) => openNativeDatePicker(e.currentTarget)}
@@ -626,12 +664,14 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             <input
                                 type="date"
                                 value={endDate}
+                                max={today}
                                 onChange={(e) => setEndDate(e.target.value)}
                                 onFocus={(e) => openNativeDatePicker(e.currentTarget)}
                                 onClick={(e) => openNativeDatePicker(e.currentTarget)}
                                 className="w-full border border-gray-300 rounded px-3 py-2"
                             />
                         </div>
+                        {formError}
                         <button
                             type="submit"
                             className="px-4 py-2 rounded bg-ami-azul text-white"
@@ -684,7 +724,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                 <>
                                     <p className="text-sm text-gray-700">
                                         Introduce la calle y el municipio. Añade el número y el código postal si los conoces.
-                                        Ejemplo de dirección completa «Calle Corona de Aragón, 42, 50009 Zaragoza».
+                                        Ejemplo de dirección completa «Calle de Corona de Aragón, 42, 50009 Zaragoza».
                                     </p>
                                     <div className="grid gap-3 sm:grid-cols-2">
                                         {ADDRESS_FIELDS.map(({ key, label, placeholder, autoComplete }) => (
@@ -720,6 +760,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                     />
                                 </label>
                             )}
+                            {formError}
                             <button
                                 type="submit"
                                 disabled={isSearchingLocation}
@@ -743,6 +784,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                         <p>{addressQuery.houseNumber.trim()
                                             ? 'Encontramos la calle. No pudimos verificar el portal con los datos indicados.'
                                             : 'Añade el número si quieres buscar el portal.'}</p>
+                                    )}
+                                    {locationPrecision === 'place' && (
+                                        <p>Puedes buscar un sitio cercano para acercarte al punto exacto.</p>
                                     )}
                                     <p className="mt-1">
                                         Revisa el punto en el mapa y arrastra el marcador si necesitas ajustarlo.
@@ -798,6 +842,23 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                 <div className="min-w-0 flex-1">
                                     <p className="font-medium">Cómo debe verse la foto del sensor</p>
                                     <p>Sube una imagen donde se vea el sensor completo, con buena iluminación, pocos reflejos y el módulo del sensor bien definido.</p>
+                                    <p className="mt-2 inline-flex items-center gap-2 rounded-md border border-ami-azul/20 bg-white px-3 py-1.5 font-semibold">
+                                        <svg
+                                            aria-hidden="true"
+                                            className="size-5 shrink-0"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.8"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                        >
+                                            <path d="M13 2 4 14h7l-1 8 10-12h-7l1-8Z" />
+                                            <path d="m3 3 18 18" stroke="white" strokeWidth="4.5" />
+                                            <path d="m3 3 18 18" />
+                                        </svg>
+                                        Haz la foto sin flash.
+                                    </p>
                                     <p className="mt-2 text-xs">Ejemplo orientativo: el sensor entra completo en el encuadre y el módulo se distingue bien.</p>
                                     <p className="mt-1">Formatos aceptados: JPG, JPEG, PNG y WEBP.</p>
                                 </div>
@@ -814,25 +875,6 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                                         className="h-28 w-28 rounded border border-gray-300 bg-white object-contain motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
                                     />
                                 </button>
-                                <dialog
-                                    ref={examplePhotoDialogRef}
-                                    aria-label="Foto de ejemplo del sensor"
-                                    className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-hidden bg-ami-azul p-2 sm:p-4"
-                                >
-                                    <button
-                                        type="button"
-                                        aria-label="Cerrar foto ampliada"
-                                        onClick={() => examplePhotoDialogRef.current?.close()}
-                                        className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-white text-2xl leading-none text-ami-azul shadow-md hover:bg-ami-azul-claro"
-                                    >
-                                        <span aria-hidden="true">×</span>
-                                    </button>
-                                    <img
-                                        src="/sensor-ejemplo.png"
-                                        alt="Ejemplo de foto válida del sensor"
-                                        className="h-full w-full object-contain"
-                                    />
-                                </dialog>
                             </div>
                         </div>
                         <input type="file" accept="image/*" onChange={handleImageChange} disabled={isProcessing || isValidatingImage} />
@@ -889,10 +931,22 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                         }}
                     >
                         <h2 className="font-semibold text-lg">Paso 4. Confirmación del área detectada del sensor</h2>
-                        <p className="text-sm text-gray-700">
-                            Verifica que el recorte del sensor incluya toda la zona útil y que no falten bordes importantes.
-                            Si no es correcto, vuelve al paso anterior y sube otra imagen.
-                        </p>
+                        <div className="flex flex-wrap items-start gap-3 rounded-lg border border-ami-azul-claro bg-ami-azul-claro/20 p-3 text-sm text-ami-azul">
+                            <p className="min-w-0 grow basis-60">
+                                <strong>La zona de interés es el recuadro del sensor donde aplicaste la vaselina.</strong>{' '}
+                                En el ejemplo está marcado en verde. Comprueba que el recorte muestra el recuadro completo.
+                                Si muestra otra zona o corta algún borde, pulsa «No, reintentar» y sube otra foto.
+                            </p>
+                            <button
+                                type="button"
+                                aria-haspopup="dialog"
+                                onClick={() => examplePhotoDialogRef.current?.showModal()}
+                                className="w-36 shrink-0 cursor-zoom-in space-y-2 rounded-lg border border-ami-azul-claro bg-white p-2 text-center font-medium"
+                            >
+                                <SensorRoiExample alt="" />
+                                <span className="block">Ampliar ejemplo</span>
+                            </button>
+                        </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {processed.contourImageB64 && (
                                 <div>
@@ -933,6 +987,36 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                             </button>
                         </div>
                     </form>
+                )}
+
+                {(step === 3 || step === 4) && (
+                    <dialog
+                        ref={examplePhotoDialogRef}
+                        aria-label={step === 4 ? 'Ejemplo de la zona de interés' : 'Foto de ejemplo del sensor'}
+                        className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-hidden bg-ami-azul p-2 sm:p-4"
+                    >
+                        <button
+                            type="button"
+                            aria-label="Cerrar foto ampliada"
+                            onClick={() => examplePhotoDialogRef.current?.close()}
+                            className="absolute right-4 top-4 z-10 grid size-11 place-items-center rounded-full bg-white text-2xl leading-none text-ami-azul shadow-md hover:bg-ami-azul-claro"
+                        >
+                            <span aria-hidden="true">×</span>
+                        </button>
+                        {step === 4 ? (
+                            <div className="flex h-full items-center justify-center">
+                                <div className="w-full max-w-[calc((100dvh-2rem)*0.75)]">
+                                    <SensorRoiExample alt="Foto del sensor con el recuadro de vaselina marcado en verde" />
+                                </div>
+                            </div>
+                        ) : (
+                            <img
+                                src="/sensor-ejemplo.png"
+                                alt="Ejemplo de foto válida del sensor"
+                                className="h-full w-full object-contain"
+                            />
+                        )}
+                    </dialog>
                 )}
 
                 {step === 5 && processed && stepFiveView === 'results' && (
