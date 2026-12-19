@@ -4,7 +4,7 @@ import type {
     ImageData,
 } from '../types/sensor';
 
-export { geocode, reverseGeocode } from '../utils/geocoding';
+export { geocode, reverseGeocode } from '../utils/geocoding.ts';
 
 const API_URL =
     '/api/sensores?fields=id,nombre,ubicacion,nivelPolucion,metricas.concentracion,metricas.pm25,metricas.pm10,fechaInicio,fechaRecogida,taxonomyModel';
@@ -337,12 +337,19 @@ export interface SensorValidationResult {
     };
 }
 
+export class SensorRecognitionError extends Error {
+    constructor() {
+        super('No hemos podido reconocer el sensor en esta foto.');
+    }
+}
+
 export async function validateSensorImage(imageB64: string): Promise<SensorValidationResult> {
     const response = await fetch('/api/analysis/validate-sensor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageB64 }),
     });
+    if (response.status === 422) throw new SensorRecognitionError();
     const parsed = await parseApiResponse<ApiEnvelope<SensorValidationResult>>(response);
     const data = parsed.data;
     if (!response.ok || !data?.success) {
@@ -364,6 +371,7 @@ export async function processAnalysisImage(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
     });
+    if (response.status === 422) throw new SensorRecognitionError();
     const parsed = await parseApiResponse<ApiEnvelope<ProcessedAnalysis>>(response);
     const data = parsed.data;
     if (!response.ok || !data?.success) {

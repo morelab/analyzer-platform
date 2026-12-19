@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import L from 'leaflet';
 import {
     processAnalysisImage,
+    SensorRecognitionError,
     submitExperiment,
     validateSensorImage,
     type ProcessedAnalysis,
@@ -121,7 +122,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isValidatingImage, setIsValidatingImage] = useState(false);
     const [isSearchingLocation, setIsSearchingLocation] = useState(false);
-    const [showInvalidSensorModal, setShowInvalidSensorModal] = useState(false);
+    const invalidSensorDialogRef = useRef<HTMLDialogElement>(null);
     const experiment = { startDate, endDate, latitude, longitude, imageBase64, photoContext, processed, sensorEnvironment };
     const [savedExperiment, setSavedExperiment] = useState<(typeof experiment & { sensorName?: string }) | null>(null);
     const [testedExperiment, setTestedExperiment] = useState<typeof experiment | null>(null);
@@ -341,11 +342,7 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
 
             try {
                 const validation = await validateSensorImage(nextImageBase64);
-                if (!validation.is_sensor) {
-                    event.target.value = '';
-                    setShowInvalidSensorModal(true);
-                    return;
-                }
+                if (!validation.is_sensor) throw new SensorRecognitionError();
 
                 setImagePreview(result);
                 setImageBase64(nextImageBase64);
@@ -355,7 +352,9 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
                 setStepFiveView('results');
             } catch (error) {
                 event.target.value = '';
-                if (error instanceof Error && error.message) {
+                if (error instanceof SensorRecognitionError) {
+                    invalidSensorDialogRef.current?.showModal();
+                } else if (error instanceof Error && error.message) {
                     setErrorMessage(error.message);
                 } else {
                     setErrorMessage('No se pudo validar la imagen del sensor.');
@@ -390,6 +389,10 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
             setStepFiveView('results');
             setStep(4);
         } catch (error) {
+            if (error instanceof SensorRecognitionError) {
+                invalidSensorDialogRef.current?.showModal();
+                return;
+            }
             console.error(error);
             if (error instanceof Error && error.message) {
                 setErrorMessage(error.message);
@@ -506,25 +509,31 @@ export default function ParticleAnalysisPage({ onOpenMap }: ParticleAnalysisPage
 
     return (
         <div className="container mx-auto px-4 py-6">
-            {showInvalidSensorModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-                        <h2 className="text-xl font-bold text-ami-azul">Imagen no válida</h2>
-                        <p className="mt-3 text-sm leading-6 text-gray-700">
-                            La imagen subida no parece corresponder a un sensor. Por favor, selecciona una foto real del sensor para continuar.
-                        </p>
-                        <div className="mt-5 flex justify-end">
-                            <button
-                                type="button"
-                                onClick={() => setShowInvalidSensorModal(false)}
-                                className="rounded-lg bg-ami-azul px-4 py-2 text-white"
-                            >
-                                Entendido
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <dialog
+                ref={invalidSensorDialogRef}
+                aria-labelledby="sensor-error-title"
+                aria-describedby="sensor-error-tips"
+                className="m-auto max-h-[90dvh] w-11/12 max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl backdrop:bg-slate-950/45"
+            >
+                <h2 id="sensor-error-title" className="text-xl font-bold text-ami-azul">
+                    No hemos podido reconocer el sensor en esta foto
+                </h2>
+                <p id="sensor-error-tips" className="mt-3 text-sm leading-6 text-gray-700">
+                    Prueba con otra foto en la que se vea el sensor completo y bien enfocado.
+                    Usa buena luz y evita el flash para que no haya reflejos.
+                </p>
+                <figure className="mt-4 text-center">
+                    <img
+                        src="/sensor-ejemplo.png"
+                        alt="Sensor de vaselina completo y bien enfocado"
+                        className="mx-auto max-h-[35dvh] rounded-lg"
+                    />
+                    <figcaption className="mt-2 text-sm text-gray-600">Ejemplo de foto del sensor</figcaption>
+                </figure>
+                <form method="dialog" className="mt-5 flex justify-end">
+                    <button className="rounded-lg bg-ami-azul px-4 py-2 text-white">Entendido</button>
+                </form>
+            </dialog>
 
             <div className="max-w-4xl mx-auto bg-white rounded-xl shadow-sm p-6">
                 <div className="mb-4 space-y-2 text-center">
